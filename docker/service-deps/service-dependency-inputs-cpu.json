@@ -1,5 +1,5 @@
 {
-  "dependency_hash": "776b4754b3bc351f3821b808d7872c74920aa40ed71bf7e2c2b6a955771b33f7",
+  "dependency_hash": "843580fad1e86179143af71f828d300e5173e955caf13b1073d130a48a7e12c2",
   "easyocr_preload": {
     "download_enabled": true,
     "gpu": false,
@@ -9,7 +9,7 @@
     ],
     "model_storage_directory": "/opt/easyocr-models"
   },
-  "requirements_sha256": "87bb72ad77abf08f468b543df6fd1168678f6f45db456d4019336d074d7d061f",
+  "requirements_sha256": "065ecdb19dace5998ec45d8cff3ab90a31a65f7fc82e659f4391a6ec21c6e533",
   "runtime_kind": "cpu",
   "runtime_pins": {
     "torch_version": "2.10.0",
@@ -117,7 +117,7 @@
     "pyobjc-framework-vision==12.2.1; sys_platform == \"darwin\"",
     "pypdfium2==5.12.1",
     "pyphen==0.17.2",
-    "pytest==9.1.1",
+    "pytest==9.2.0",
     "python-bidi==0.6.11",
     "python-dateutil==2.9.0.post0",
     "python-docx==1.2.0",
