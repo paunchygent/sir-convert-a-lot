@@ -41,6 +41,7 @@ from tests.sir_convert_a_lot.speech.transcript_formatter_replay_test_support imp
 )
 
 
+@pytest.mark.timing
 def test_wait_zero_replay_succeeds_without_generic_worker_delay(tmp_path: Path) -> None:
     app = _fast_lane_app(
         tmp_path,

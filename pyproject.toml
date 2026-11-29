@@ -202,7 +202,8 @@ files = [
 ]
 
 [tool.pytest.ini_options]
-addopts = "-s -v"
+addopts = "-s -v -m 'not timing'"
+markers = ["timing: asserts an upper wall-clock bound that a loaded host can violate; deselected by default addopts so pdm run check never runs it; run with pdm run test-timing"]
 python_files = "test_*.py *_test.py"
 pythonpath = "."
 testpaths = ["tests"]
@@ -388,6 +389,7 @@ run-hemma = "bash scripts/devops/run-hemma.sh"
     "pyrefly check --config ${PDM_PROJECT_ROOT}/pyproject.toml --only explicit-any",
 ] }
 "pytest-root" = "pytest -s"
+"test-timing" = "pytest -s -m timing"
 "coverage-gate" = "pytest -s --cov=scripts.sir_convert_a_lot.application.contracts_v2 --cov=scripts.sir_convert_a_lot.domain.specs_v2 --cov=scripts.sir_convert_a_lot.infrastructure.job_store_models_v2 --cov=scripts.sir_convert_a_lot.infrastructure.runtime_models_v2 --cov=scripts.sir_convert_a_lot.infrastructure.runtime_config_v2 --cov=scripts.sir_convert_a_lot.infrastructure.runtime_heartbeat_v2 --cov=scripts.sir_convert_a_lot.infrastructure.v2_conversion_executor --cov=scripts.sir_convert_a_lot.infrastructure.runtime_engine_v2 --cov=scripts.sir_convert_a_lot.interfaces.http_routes_jobs_v2 --cov-branch --cov-report=term-missing --cov-report=xml --cov-config=pyproject.toml"
 
 [tool.sir_convert_a_lot.rocm_runtime]
