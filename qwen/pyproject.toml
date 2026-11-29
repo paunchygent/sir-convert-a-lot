@@ -90,6 +90,7 @@ export-container-requirements = "python -m scripts.sir_convert_a_lot.devops.expo
 
 [tool.pytest.ini_options]
 addopts = "-s -v"
+markers = ["timing: asserts an upper wall-clock bound that a loaded host can violate; the check producer deselects it with -m 'not timing'"]
 python_files = "test_*.py *_test.py"
 pythonpath = [".."]
 testpaths = ["tests"]

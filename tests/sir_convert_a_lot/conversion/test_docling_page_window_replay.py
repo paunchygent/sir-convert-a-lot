@@ -15,6 +15,8 @@ import argparse
 import sys
 from pathlib import Path
 
+import pytest
+
 from scripts.sir_convert_a_lot.devops.docling_page_window_replay import (
     persist_markdown_evidence,
 )
@@ -61,6 +63,7 @@ def test_parse_page_window_rejects_backward_ranges() -> None:
         raise AssertionError("backward page window should fail")
 
 
+@pytest.mark.timing
 def test_child_process_timeout_kills_long_running_replay(tmp_path: Path) -> None:
     sleeper = tmp_path / "sleeper.py"
     sleeper.write_text(

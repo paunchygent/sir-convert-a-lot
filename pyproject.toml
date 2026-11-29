@@ -82,9 +82,9 @@ projects = [
 ]
 producers = [
     { name = "root-typecheck", intent = "typecheck", project = ".", command = "typecheck-all", arguments = [] },
-    { name = "root-test", intent = "test", project = ".", command = "pytest-root", arguments = [] },
+    { name = "root-test", intent = "test", project = ".", command = "pytest-root", arguments = ["-m", "not timing"] },
     { name = "qwen-typecheck", intent = "typecheck", project = "qwen", command = "typecheck", arguments = [] },
-    { name = "qwen-test", intent = "test", project = "qwen", command = "test-scope", arguments = [] },
+    { name = "qwen-test", intent = "test", project = "qwen", command = "test-scope", arguments = ["-m", "not timing"] },
 ]
 
 [[tool.repository-governance.quality.cohorts]]

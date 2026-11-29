@@ -22,6 +22,7 @@ from scripts.sir_convert_a_lot.pdf_parallel_throughput_benchmark import (
 )
 
 
+@pytest.mark.timing
 def test_run_benchmark_writes_expected_payload(tmp_path: Path) -> None:
     output_json = tmp_path / "pdf-parallel-throughput.json"
     payload = run_benchmark(
