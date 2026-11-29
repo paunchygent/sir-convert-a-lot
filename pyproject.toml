@@ -43,7 +43,7 @@ repository-governance-tooling = [
 ]
 # repository-governance:tooling-dependencies:end
 dev = [
-    "pytest>=8.4.2",
+    "pytest>=9.2.0",
     "pytest-cov>=6.2.1",
     "ruff>=0.14.0",
     "mypy>=1.18.2",

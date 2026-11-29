@@ -1,5 +1,5 @@
 {
-  "dependency_hash": "371826709899dddb5c4b6ee7be05880e15598396fadc7c11f8abd66e63a95db7",
+  "dependency_hash": "f0cc5621397ecbcc48ae50c8cac0415e11040469e786b281e8afdd34504d1953",
   "easyocr_preload": {
     "download_enabled": true,
     "gpu": false,
@@ -9,7 +9,7 @@
     ],
     "model_storage_directory": "/opt/easyocr-models"
   },
-  "requirements_sha256": "87bb72ad77abf08f468b543df6fd1168678f6f45db456d4019336d074d7d061f",
+  "requirements_sha256": "065ecdb19dace5998ec45d8cff3ab90a31a65f7fc82e659f4391a6ec21c6e533",
   "runtime_kind": "rocm",
   "runtime_pins": {
     "torch_index_url": "https://download.pytorch.org/whl/rocm7.1",
@@ -118,7 +118,7 @@
     "pyobjc-framework-vision==12.2.1; sys_platform == \"darwin\"",
     "pypdfium2==5.12.1",
     "pyphen==0.17.2",
-    "pytest==9.1.1",
+    "pytest==9.2.0",
     "python-bidi==0.6.11",
     "python-dateutil==2.9.0.post0",
     "python-docx==1.2.0",
