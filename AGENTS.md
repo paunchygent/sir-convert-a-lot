@@ -15,7 +15,7 @@ Run from the repository root; the full list is in `pyproject.toml` and `README.m
 - Hemma: `pdm run run-hemma -- ...` or a committed command surface.
 - Docs and governance close-out: `pdm run docs-validate`, `skills-validate`,
   `handoff-validate`, then `git diff --check`.
-- Python close-out: `pdm run check --plan <scope>`, then `pdm run check <scope>`.
+- Python close-out: run only the tests that cover the change; landing and push run `pdm run check`.
 
 ## Product Facts
 
