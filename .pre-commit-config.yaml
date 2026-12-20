@@ -6,8 +6,8 @@ repos:
   - repo: local
     hooks:
       - id: markdown-format
-        name: Markdown format (staged Markdown files)
-        entry: pdm run format-md
+        name: Markdown format check (staged Markdown files)
+        entry: pdm run check-md
         language: system
         files: \.(md|mdc|markdown)$
         pass_filenames: true
@@ -35,3 +35,12 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-push]
+  - repo: local
+    hooks:
+      - id: worktree-creator-record
+        name: Record the Claude session that created a linked worktree
+        entry: sh -c 'command -v repository-governance-record-worktree-creator >/dev/null 2>&1 || exit 0; exec repository-governance-record-worktree-creator'
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [post-checkout]
