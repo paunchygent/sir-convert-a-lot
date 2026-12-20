@@ -110,6 +110,7 @@
 
 ## Facts
 
+- Commits format staged Markdown automatically; the Markdown pre-commit hook only checks.
 - Local commands use `pdm run run-local-pdm ...` when the repository wrapper is
   required.
 - Hemma commands use the product-owned `pdm run run-hemma -- ...` transport.
