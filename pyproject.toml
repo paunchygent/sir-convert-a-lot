@@ -23,6 +23,13 @@ dependencies = [
     "weasyprint>=63.0",
     "docling==2.73.1",
     "easyocr==1.7.2",
+    # Docling and EasyOCR need torch and torchvision. A sync compares versions only, and the
+    # NVIDIA builds have the same versions. The "+cpu" makes a sync replace them. "===" keeps
+    # "+cpu" from the macOS entries (TASK-SIRCON-REP-0048).
+    "torch==2.13.0+cpu; sys_platform == 'linux'",
+    "torch===2.13.0; sys_platform == 'darwin'",
+    "torchvision==0.28.0+cpu; sys_platform == 'linux'",
+    "torchvision===0.28.0; sys_platform == 'darwin'",
     "pymupdf4llm==0.3.4",
     "dishka<2,>=1.7",
     "boto3>=1.42.0",
@@ -237,6 +244,14 @@ precision = 1
 
 [tool.pdm]
 distribution = false
+
+# The CPU builds of torch. GPU work runs in the ROCm containers, which install their own torch
+# from docker/service-deps and containers/ (TASK-SIRCON-REP-0048).
+[[tool.pdm.source]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+include_packages = ["torch", "torchvision"]
+exclude_packages = ["*"]
 
 [tool.pdm.scripts]
 # repository-governance:bindings:start

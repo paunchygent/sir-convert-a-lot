@@ -1,0 +1,6 @@
+# Hemma's PDM setting installs packages as links into a shared cache. PDM 2.29.2 then
+# cannot update a package, and cannot install two packages that share files, such as
+# opencv-python and opencv-python-headless. Both fail with "outside of the target
+# directory" (TASK-SIRCON-REP-0048).
+[install]
+cache = false
