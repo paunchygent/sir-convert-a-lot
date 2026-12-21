@@ -42,6 +42,8 @@ GPU. `hemma-repair-rocm-runtime` installs the ROCm torch in a host environment a
    each new worktree on Hemma before this task: first on `opencv-python`, then on `mlflow`.
 5. `export_service_requirements.py` drops the line for the PyTorch CPU index. PDM now writes that line into the export.
    Without this, the image build would search that index for all its packages.
+6. `repair-hemma-rocm-runtime.sh` runs `ensurepip` before it uses pip. A new PDM environment has no pip. The older
+   environment in the main checkout had it, so remaking that environment would break the script.
 
 An environment made before this change must be made again: remove `.venv` and `qwen/.venv` and run `pdm run setup`.
 
@@ -89,6 +91,7 @@ old lock with the new `pdm.toml` files, because setup failed without them.
 - The Qwen tests gave 426 passed after the change. The new test of the exporter is included in the root tests.
 - 22 packages left the lock for the NVIDIA builds or for platforms that the lock does not name. No other package changed
   its version.
+- In a new environment `python -m pip` failed. After `python -m ensurepip` it ran and found torch.
 - Not tested: an image build, a conversion on the GPU, `hemma-repair-rocm-runtime`, and an installation on macOS or Linux
   arm64.
 

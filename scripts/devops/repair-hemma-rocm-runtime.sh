@@ -54,6 +54,10 @@ run_remote_shell "set -euo pipefail; rocm-smi --showproductname --showdriververs
 echo "[repair] syncing project environment"
 run_remote_shell "set -euo pipefail; pdm install --no-self"
 
+# A new PDM environment has no pip.
+echo "[repair] making pip available"
+run_remote_shell "set -euo pipefail; pdm run python -m ensurepip"
+
 echo "[repair] reinstalling pinned torch stack from ROCm index: ${TORCH_ROCM_INDEX_URL}"
 echo "[repair] package pins: ${TORCH_SPEC} ${TORCHVISION_SPEC} ${TORCHAUDIO_SPEC}"
 run_remote_shell "set -euo pipefail; pdm run python -m pip uninstall -y torch torchvision torchaudio >/dev/null 2>&1 || true"
