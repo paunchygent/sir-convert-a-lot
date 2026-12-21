@@ -7,10 +7,12 @@ owners:
   - kind: service
     id: sir-convert-a-lot
 created: '2026-12-21'
-status: in_progress
+status: done
 closeout_review:
   record: inline
-  status: not_started
+  status: approved
+  reviewer: ruthless-reviewer 26604d58-8d14-4798-88fe-daae77cad761
+  decided_at: '2026-12-21T22:22:53+00:00'
 task_kind: repository
 acceptance_criteria:
   - The root environment on Linux holds no NVIDIA, CUDA or triton package.
@@ -106,3 +108,8 @@ old lock with the new `pdm.toml` files, because setup failed without them.
 | ID  | Decided contract term                                                                                             |
 | --- | ----------------------------------------------------------------------------------------------------------------- |
 | D1  | Decided by the user, 2026-12-21: remove the unused heavy packages in sir-convert-a-lot, and push after the review |
+
+## Closeout
+
+Done 21 December 2026. Review: approved at `c91dc754` (ruthless-reviewer `26604d58-8d14-4798-88fe-daae77cad761`). No image was built and nothing
+was deployed.

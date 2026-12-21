@@ -94,6 +94,10 @@
 
 ## Recent
 
+- [TASK-SIRCON-REP-0048](docs/backlog/tasks/task-sircon-rep-0048-the-root-environment-installs-the-cpu-builds-of-torch.md#closeout)
+  done 21 Dec 2026: the root environment holds CPU torch and no NVIDIA packages.
+  Remake an older `.venv` with `pdm run setup`. The next production build makes
+  a new dependency image with the same ROCm torch.
 - [TASK-SIRCON-REP-0036](docs/backlog/tasks/task-sircon-rep-0036-retire-the-stale-sir-qwen-scratch-maintenance-user-timer.md)
   retired the Qwen scratch maintenance user timer and service on Hemma on
   2026-10-22 through the new `qwen-scratch-policy uninstall-timer`; code and
