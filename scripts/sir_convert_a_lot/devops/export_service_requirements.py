@@ -28,6 +28,9 @@ DEFAULT_EXCLUDED_PACKAGES = frozenset(
     }
 )
 DEFAULT_EXCLUDED_PREFIXES = ("nvidia-",)
+# The root project takes only torch and torchvision from this index. The image installs its own
+# torch, so its other packages must not be looked up here.
+EXCLUDED_INDEX_LINE = "--extra-index-url https://download.pytorch.org/whl/cpu"
 _REQUIREMENT_NAME_PATTERN = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)")
 
 
@@ -68,9 +71,11 @@ def filter_requirement_lines(
     excluded_packages: frozenset[str] = DEFAULT_EXCLUDED_PACKAGES,
     excluded_prefixes: tuple[str, ...] = DEFAULT_EXCLUDED_PREFIXES,
 ) -> str:
-    """Filter CUDA-oriented packages from an exported requirements payload."""
+    """Filter torch, CUDA-oriented packages and the torch index from an exported payload."""
     filtered_lines: list[str] = []
     for line in exported_requirements.splitlines():
+        if line.strip() == EXCLUDED_INDEX_LINE:
+            continue
         if _should_exclude_requirement(
             line,
             excluded_packages=excluded_packages,

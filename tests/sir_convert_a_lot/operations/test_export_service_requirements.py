@@ -44,6 +44,21 @@ def test_filter_requirement_lines_drops_torch_and_cuda_requirements() -> None:
     assert "nvidia-cudnn-cu12==9.10.2.21" not in filtered_requirements
 
 
+def test_filter_requirement_lines_drops_the_cpu_torch_builds_and_their_index() -> None:
+    raw_requirements = "\n".join(
+        [
+            "pillow==12.3.0",
+            'torch==2.13.0+cpu; sys_platform != "darwin"',
+            'torch==2.13.0; sys_platform == "darwin"',
+            'torchvision==0.28.0+cpu; sys_platform != "darwin"',
+            "--extra-index-url https://download.pytorch.org/whl/cpu",
+            "",
+        ]
+    )
+
+    assert filter_requirement_lines(raw_requirements) == "pillow==12.3.0\n"
+
+
 def test_filter_requirement_lines_preserves_internal_identity_crypto_dependency() -> None:
     raw_requirements = "\n".join(
         [
