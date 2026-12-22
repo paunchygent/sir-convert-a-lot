@@ -12,6 +12,8 @@ Relationships:
 
 from __future__ import annotations
 
+import os
+import shlex
 import stat
 import subprocess
 import sys
@@ -28,11 +30,20 @@ REMOTE_PROOF_COMPOSE_SCRIPT = REPO_ROOT / "scripts" / "devops" / "remote-proof-c
 SERVICE_REQUIREMENTS = REPO_ROOT / "docker" / "service-deps" / "service-requirements.txt"
 
 
+def _mark_fake_bin(script_dir: Path) -> None:
+    (script_dir / ".fake-bin").write_text("", encoding="utf-8")
+
+
 def _write_fake_docker(script_dir: Path) -> None:
     fake_docker = script_dir / "docker"
     fake_docker.write_text(
         """#!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "${script_dir}/fake-env" ]]; then
+  # shellcheck source=/dev/null
+  source "${script_dir}/fake-env"
+fi
 
 case "${1:-}" in
   compose)
@@ -188,6 +199,7 @@ exit 0
         encoding="utf-8",
     )
     fake_docker.chmod(fake_docker.stat().st_mode | stat.S_IXUSR)
+    _mark_fake_bin(script_dir)
 
 
 def _write_fake_docker_without_compose_plugin(script_dir: Path) -> None:
@@ -195,6 +207,11 @@ def _write_fake_docker_without_compose_plugin(script_dir: Path) -> None:
     fake_docker.write_text(
         """#!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "${script_dir}/fake-env" ]]; then
+  # shellcheck source=/dev/null
+  source "${script_dir}/fake-env"
+fi
 
 if [[ "${1:-}" == "compose" && "${2:-}" == "version" ]]; then
   echo "fake-docker: compose plugin missing" >&2
@@ -205,6 +222,7 @@ exit 0
         encoding="utf-8",
     )
     fake_docker.chmod(fake_docker.stat().st_mode | stat.S_IXUSR)
+    _mark_fake_bin(script_dir)
 
 
 def _write_fake_sudo(script_dir: Path) -> None:
@@ -212,6 +230,11 @@ def _write_fake_sudo(script_dir: Path) -> None:
     fake_sudo.write_text(
         """#!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "${script_dir}/fake-env" ]]; then
+  # shellcheck source=/dev/null
+  source "${script_dir}/fake-env"
+fi
 
 if [[ -n "${FAKE_DOCKER_LOG:-}" ]]; then
   printf "sudo %s\\n" "$*" >>"${FAKE_DOCKER_LOG}"
@@ -250,6 +273,7 @@ exec "${sudo_args[@]}"
         encoding="utf-8",
     )
     fake_sudo.chmod(fake_sudo.stat().st_mode | stat.S_IXUSR)
+    _mark_fake_bin(script_dir)
 
 
 def _write_fake_agent_secrets(script_dir: Path) -> None:
@@ -257,6 +281,11 @@ def _write_fake_agent_secrets(script_dir: Path) -> None:
     fake_agent_secrets.write_text(
         """#!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "${script_dir}/fake-env" ]]; then
+  # shellcheck source=/dev/null
+  source "${script_dir}/fake-env"
+fi
 
 if [[ -n "${FAKE_DOCKER_LOG:-}" ]]; then
   printf "agent-secrets %s\\n" "$*" >>"${FAKE_DOCKER_LOG}"
@@ -296,6 +325,7 @@ exec "${args[@]}"
         encoding="utf-8",
     )
     fake_agent_secrets.chmod(fake_agent_secrets.stat().st_mode | stat.S_IXUSR)
+    _mark_fake_bin(script_dir)
 
 
 def _write_fake_python(script_dir: Path) -> None:
@@ -304,6 +334,11 @@ def _write_fake_python(script_dir: Path) -> None:
     fake_python.write_text(
         f"""#!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd "$(dirname "${{BASH_SOURCE[0]}}")" && pwd)"
+if [[ -f "${{script_dir}}/fake-env" ]]; then
+  # shellcheck source=/dev/null
+  source "${{script_dir}}/fake-env"
+fi
 
 if [[ "${{1:-}}" == "-m" \\
   && "${{2:-}}" == "scripts.sir_convert_a_lot.devops.bounded_production_startup" \\
@@ -322,6 +357,7 @@ exec "{real_python}" "$@"
         encoding="utf-8",
     )
     fake_python.chmod(fake_python.stat().st_mode | stat.S_IXUSR)
+    _mark_fake_bin(script_dir)
 
 
 def _write_fake_hemma_services(script_dir: Path) -> None:
@@ -336,6 +372,11 @@ def _write_fake_hemma_services(script_dir: Path) -> None:
     fake_hemma_services.write_text(
         """#!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "${script_dir}/fake-env" ]]; then
+  # shellcheck source=/dev/null
+  source "${script_dir}/fake-env"
+fi
 
 if [[ -n "${FAKE_DOCKER_LOG:-}" ]]; then
   printf "hemma-services %s\\n" "$*" >>"${FAKE_DOCKER_LOG}"
@@ -369,11 +410,129 @@ exit "${exit_code}"
         encoding="utf-8",
     )
     fake_hemma_services.chmod(fake_hemma_services.stat().st_mode | stat.S_IXUSR)
+    _mark_fake_bin(script_dir)
+
+
+def _write_clean_environment_proof_stubs(script_dir: Path, log_path: Path) -> None:
+    """Write minimal stubs that record which caller variables reach the command."""
+
+    agent_secrets = script_dir / "agent-secrets"
+    agent_secrets.write_text(
+        """#!/usr/bin/env bash
+set -euo pipefail
+args=("$@")
+while [[ "${#args[@]}" -gt 0 ]]; do
+  case "${args[0]}" in
+    --set)
+      args=("${args[@]:2}")
+      ;;
+    --)
+      args=("${args[@]:1}")
+      break
+      ;;
+    *)
+      args=("${args[@]:1}")
+      ;;
+  esac
+done
+export SIR_CONVERT_A_LOT_V2_API_KEY="dummy-proof-secret"
+exec "${args[@]}"
+""",
+        encoding="utf-8",
+    )
+    agent_secrets.chmod(agent_secrets.stat().st_mode | stat.S_IXUSR)
+
+    sudo = script_dir / "sudo"
+    sudo.write_text(
+        """#!/usr/bin/env bash
+set -euo pipefail
+args=("$@")
+while [[ "${#args[@]}" -gt 0 ]]; do
+  case "${args[0]}" in
+    -n|-E|-H)
+      args=("${args[@]:1}")
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+exec "${args[@]}"
+""",
+        encoding="utf-8",
+    )
+    sudo.chmod(sudo.stat().st_mode | stat.S_IXUSR)
+
+    docker = script_dir / "docker"
+    docker.write_text(
+        """#!/usr/bin/env bash
+set -euo pipefail
+if [[ "${1:-}" == "compose" && "${2:-}" == "version" ]]; then
+  echo "Docker Compose version v2.fake"
+  exit 0
+fi
+{
+  if [[ -n "${SIR_CONVERT_A_LOT_V2_API_KEY:-}" ]]; then
+    printf "secret=present\\n"
+  else
+    printf "secret=absent\\n"
+  fi
+  if [[ -n "${COMPOSE_PROJECT_NAME:-}" ]]; then
+    printf "compose_project_name=present\\n"
+  else
+    printf "compose_project_name=absent\\n"
+  fi
+  if [[ -n "${DOCKER_TLS_VERIFY:-}" ]]; then
+    printf "docker_tls_verify=present\\n"
+  else
+    printf "docker_tls_verify=absent\\n"
+  fi
+  if [[ -n "${DOCKER_CERT_PATH:-}" ]]; then
+    printf "docker_cert_path=present\\n"
+  else
+    printf "docker_cert_path=absent\\n"
+  fi
+  if [[ -n "${DOCKER_HOST:-}" ]]; then
+    printf "docker_host=present\\n"
+  else
+    printf "docker_host=absent\\n"
+  fi
+  if [[ -n "${DOCKER_CONTEXT:-}" ]]; then
+    printf "docker_context=present\\n"
+  else
+    printf "docker_context=absent\\n"
+  fi
+  if [[ -n "${DOCKER_CONFIG:-}" ]]; then
+    printf "docker_config=present\\n"
+  else
+    printf "docker_config=absent\\n"
+  fi
+  printf "docker_buildkit=%s\\n" "${DOCKER_BUILDKIT:-absent}"
+} >> __LOG_PATH__
+exit 0
+""".replace("__LOG_PATH__", shlex.quote(log_path.as_posix())),
+        encoding="utf-8",
+    )
+    docker.chmod(docker.stat().st_mode | stat.S_IXUSR)
+
+
+def _write_fake_env_files(env: dict[str, str]) -> None:
+    fake_values = {key: value for key, value in env.items() if key.startswith("FAKE_")}
+    if not fake_values:
+        return
+    content = "".join(f"{key}={shlex.quote(value)}\n" for key, value in sorted(fake_values.items()))
+    for directory in env.get("PATH", "").split(os.pathsep):
+        if not directory:
+            continue
+        path = Path(directory)
+        if (path / ".fake-bin").is_file():
+            (path / "fake-env").write_text(content, encoding="utf-8")
 
 
 def _run_wrapper(
     script_path: Path, args: list[str], env: dict[str, str]
 ) -> subprocess.CompletedProcess[str]:
+    _write_fake_env_files(env)
     return subprocess.run(
         ["/bin/bash", str(script_path), *args],
         cwd=REPO_ROOT,

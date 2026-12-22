@@ -16,6 +16,7 @@ Relationships:
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -367,7 +368,14 @@ def _runtime_probe_payload(
         image=image,
         effective_hf_cache_mount=effective_hf_cache_mount,
     )
-    result = command_runner.run(command, timeout_seconds=settings.runtime_timeout_seconds)
+    result = command_runner.run(
+        command,
+        timeout_seconds=settings.runtime_timeout_seconds,
+        environment=_runtime_probe_environment(
+            settings=settings,
+            environment=environment,
+        ),
+    )
     if result.returncode != 0:
         return {}
     try:
@@ -377,6 +385,22 @@ def _runtime_probe_payload(
     if not isinstance(payload, dict):
         return {}
     return {str(key): value for key, value in payload.items() if isinstance(key, str)}
+
+
+def _runtime_probe_environment(
+    *,
+    settings: LiveObservationSettings,
+    environment: Mapping[str, str],
+) -> Mapping[str, str] | None:
+    if settings.runtime_mode == "host":
+        return None
+    hf_token = environment.get("HF_TOKEN", "")
+    if not hf_token.strip():
+        return None
+    return {
+        "HF_TOKEN": hf_token,
+        "PATH": environment.get("PATH", os.environ.get("PATH", "")),
+    }
 
 
 def _runtime_probe_command(

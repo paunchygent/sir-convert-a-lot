@@ -61,13 +61,16 @@ def test_remote_proof_wrapper_routes_compose_and_deps_through_shared_sudo_docker
     assert "sudo -n docker image ls" in log_text
     assert "sudo -n docker ps --format" in log_text
     assert "agent-secrets run --set sir-convert-a-lot-remote-proof -- bash -c" in log_text
-    assert (
-        "sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG "
-        "docker compose --env-file"
-    ) in log_text
+    sudo_compose_line = next(
+        line
+        for line in log_lines
+        if line.startswith("sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG ")
+        and " docker compose --env-file " in line
+    )
+    assert "SIR_CONVERT_A_LOT_SERVICE_REVISION=remote_proof_rev" in sudo_compose_line
     assert (
         f"--env-file {tmp_path / 'remote-proof.env'} "
-        f"--env-file {tmp_path}/sir-convert-compose-env." in log_text
+        f"--env-file {tmp_path}/sir-convert-compose-env." in sudo_compose_line
     )
     assert f"-f {REPO_ROOT / 'compose.remote-proof.yaml'}" in log_text
     assert f"-f {REPO_ROOT / 'compose.remote-proof.secrets.yaml'}" in log_text

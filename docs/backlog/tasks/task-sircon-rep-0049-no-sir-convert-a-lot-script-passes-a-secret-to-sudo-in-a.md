@@ -16,6 +16,7 @@ acceptance_criteria:
   - Every sudo call that carried named secret variables has the form sudo [-n] -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG <command>.
   - HOME stays /root under these calls, and they reach only the production Docker daemon.
   - One test fails when a script uses --preserve-env= again.
+  - Only the intended variables reach sudo, and the two HF_TOKEN subprocess paths carry only HF_TOKEN and PATH.
   - The secrets keep their values, and no secret value enters code, tests, documents or output.
 backlog_document_profile: contract-derived
 ---
@@ -37,6 +38,20 @@ sudo [-n] -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG <command>
 `[-n]` stays where the call has it now. `-E` carries the environment without names on the sudo command line. `-H` keeps
 HOME at `/root`. `env -u` removes the three Docker variables, so that only the production daemon is reached. The secrets
 keep their values.
+
+`sudo -E` also passes every other variable of the caller, so a caller `COMPOSE_PROJECT_NAME`, `DOCKER_TLS_VERIFY` or
+`DOCKER_CERT_PATH` changes what a production command does. Where `agent-secrets` supplies the secrets
+(`scripts/devops/compose-actions.sh`, `scripts/sir_convert_a_lot/devops/bounded_production_startup_runtime.py`), start it
+with a clean environment:
+
+```text
+env -i HOME="$HOME" PATH="$PATH" agent-secrets run --set <set> -- ... sudo [-n] -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG <command>
+```
+
+or pass that environment to the Python subprocess. The two HF_TOKEN paths
+(`tts_sidecar_benchmark_runtime.py` and `audio_transcription_sidecar_live_observation_runtime.py`) run the subprocess
+with only `HF_TOKEN` and `PATH`. Other variables that a command needs today stay as explicit assignments. No secret
+value becomes a command argument.
 
 ## Contract Inputs
 
@@ -77,9 +92,10 @@ A production compose action and each sidecar run get their secrets through sudo,
 
 ## Decided Contract Terms
 
-| ID  | Decided contract term                                                                                     |
-| --- | --------------------------------------------------------------------------------------------------------- |
-| D1  | Each such call becomes `sudo [-n] -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG <command>`. |
-| D2  | HOME stays `/root`, and only the production Docker daemon is reached.                                     |
-| D3  | One test fails when a script uses `--preserve-env=` again.                                                |
-| D4  | The secrets keep their values.                                                                            |
+| ID  | Decided contract term                                                                                                                                                                                                            |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Each such call becomes `sudo [-n] -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG <command>`, with `agent-secrets` started under `env -i HOME="$HOME" PATH="$PATH"` or the equivalent Python subprocess environment. |
+| D2  | HOME stays `/root`, only the production Docker daemon is reached, and caller variables other than the intended ones do not reach sudo.                                                                                           |
+| D3  | One test fails when a script uses `--preserve-env=` again.                                                                                                                                                                       |
+| D4  | The secrets keep their values.                                                                                                                                                                                                   |
+| D5  | The two HF_TOKEN subprocess paths carry only `HF_TOKEN` and `PATH`; other needed variables stay explicit assignments.                                                                                                            |

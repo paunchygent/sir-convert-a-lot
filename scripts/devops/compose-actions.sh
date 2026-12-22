@@ -187,12 +187,28 @@ run_compose_wrapped() {
     echo "${COMPOSE_LABEL}: agent-secrets is required to inject set ${COMPOSE_SECRETS_SET}" >&2
     exit 67
   fi
+  local -a environment_assignments=(
+    "DOCKER_BUILDKIT=${DOCKER_BUILDKIT}"
+    "COMPOSE_DOCKER_CLI_BUILD=${COMPOSE_DOCKER_CLI_BUILD}"
+    "SIR_CONVERT_A_LOT_SERVICE_REVISION=${SIR_CONVERT_A_LOT_SERVICE_REVISION}"
+    "SIR_CONVERT_A_LOT_EXPECTED_REVISION=${SIR_CONVERT_A_LOT_EXPECTED_REVISION}"
+  )
+  local dynamic_key
+  for dynamic_key in \
+    SIR_CONVERT_A_LOT_DEPS_IMAGE \
+    SIR_CONVERT_A_LOT_IMAGE_TAG \
+    HULEEDU_INTERNAL_IDENTITY_REMOTE_PROOF_PUBLIC_KEY_HOST_PATH; do
+    if [[ -n "${!dynamic_key:-}" ]]; then
+      environment_assignments+=("${dynamic_key}=${!dynamic_key}")
+    fi
+  done
   if [[ "${SIR_CONVERT_DOCKER_CMD[0]:-}" == "sudo" ]]; then
-    # COMPOSE_CMD starts with `sudo -n`; re-wrap it so the variables agent-secrets
-    # injected reach the command after sudo without naming them on the sudo line.
-    agent-secrets run --set "${COMPOSE_SECRETS_SET}" -- \
+    # COMPOSE_CMD starts with `sudo -n`; re-wrap it so only the secrets and the
+    # explicit assignments reach the command after sudo, never the caller environment.
+    env -i HOME="${HOME}" PATH="${PATH}" \
+      agent-secrets run --set "${COMPOSE_SECRETS_SET}" -- \
       bash -c "exec sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG \"\$@\"" \
-      bash "${wrapped_cmd[@]:2}"
+      bash "${environment_assignments[@]}" "${wrapped_cmd[@]:2}"
   else
     agent-secrets run --set "${COMPOSE_SECRETS_SET}" -- "${wrapped_cmd[@]}"
   fi

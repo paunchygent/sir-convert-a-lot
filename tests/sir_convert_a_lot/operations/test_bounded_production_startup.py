@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import time
+from pathlib import Path
+
 import pytest
 
 from scripts.sir_convert_a_lot.devops import bounded_production_startup as startup
@@ -17,6 +21,10 @@ from tests.sir_convert_a_lot.operations.bounded_startup_fakes import (
     FakeRunner,
     before_snapshot,
     container,
+)
+from tests.sir_convert_a_lot.operations.compose_wrapper_fakes import (
+    REPO_ROOT,
+    _write_clean_environment_proof_stubs,
 )
 
 
@@ -94,6 +102,38 @@ def test_wrapped_up_under_sudo_preserves_agent_secrets_variables(
     assert f"SIR_CONVERT_A_LOT_SERVICE_REVISION={HEAD}" in assignments
     assert all(assignment.count("=") == 1 for assignment in assignments)
     assert runner.calls[0][1] == environment
+
+
+def test_compose_secrets_command_runs_agent_secrets_with_clean_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    log_path = tmp_path / "docker.log"
+    _write_clean_environment_proof_stubs(fake_bin, log_path)
+    monkeypatch.setenv("PATH", f"{fake_bin}:{os.environ['PATH']}")
+    monkeypatch.setenv("SIR_CONVERT_A_LOT_DOCKER_USE_SUDO", "1")
+    monkeypatch.setenv("COMPOSE_PROJECT_NAME", "caller-project")
+    monkeypatch.setenv("DOCKER_TLS_VERIFY", "1")
+    monkeypatch.setenv("DOCKER_CERT_PATH", "/caller/certs")
+    monkeypatch.setenv("DOCKER_HOST", "tcp://caller:2376")
+    monkeypatch.setenv("DOCKER_CONTEXT", "caller-context")
+    monkeypatch.setenv("DOCKER_CONFIG", "/caller/docker-config")
+    environment = startup._compose_environment(head=HEAD, dependency_image=DEPENDENCY_IMAGE)
+    runner = runtime.CommandRunner(project_root=REPO_ROOT, deadline=time.monotonic() + 30.0)
+    command = [*runtime.compose_secrets_command(environment), "-f", "compose.yaml", "build"]
+
+    runner.run(command, environment=environment)
+
+    log_text = log_path.read_text(encoding="utf-8")
+    assert "secret=present" in log_text
+    assert "compose_project_name=absent" in log_text
+    assert "docker_tls_verify=absent" in log_text
+    assert "docker_cert_path=absent" in log_text
+    assert "docker_host=absent" in log_text
+    assert "docker_context=absent" in log_text
+    assert "docker_config=absent" in log_text
+    assert "docker_buildkit=1" in log_text
 
 
 def test_absent_api_and_worker_are_created_through_wrapped_up(

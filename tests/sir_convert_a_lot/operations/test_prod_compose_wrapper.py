@@ -63,11 +63,13 @@ def test_prod_compose_recreate_maps_to_production_compose_surface(tmp_path: Path
     sudo_compose_line = next(
         line
         for line in log_lines
-        if line.startswith(
-            "sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG "
-            "docker compose --env-file "
-        )
+        if line.startswith("sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG ")
+        and " docker compose --env-file " in line
     )
+    assert "DOCKER_BUILDKIT=1" in sudo_compose_line
+    assert "COMPOSE_DOCKER_CLI_BUILD=1" in sudo_compose_line
+    assert "SIR_CONVERT_A_LOT_SERVICE_REVISION=prod_rev" in sudo_compose_line
+    assert "SIR_CONVERT_A_LOT_EXPECTED_REVISION=prod_rev" in sudo_compose_line
     source_env_path = tmp_path / "prod-compose.env"
     assert f"--env-file {source_env_path} --env-file " in sudo_compose_line
     snapshot_path = Path(

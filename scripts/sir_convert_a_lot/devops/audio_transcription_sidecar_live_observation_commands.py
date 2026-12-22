@@ -35,6 +35,7 @@ class CommandRunner(Protocol):
         command: Sequence[str],
         *,
         timeout_seconds: float,
+        environment: Mapping[str, str] | None = None,
     ) -> CompletedCommand:
         """Run one command and return captured output."""
 
@@ -50,9 +51,11 @@ class SubprocessCommandRunner:
         command: Sequence[str],
         *,
         timeout_seconds: float,
+        environment: Mapping[str, str] | None = None,
     ) -> CompletedCommand:
         """Run a command without stdin and return bounded captured output."""
 
+        effective_environment = environment if environment is not None else self.environment
         try:
             result = subprocess.run(
                 list(command),
@@ -61,7 +64,7 @@ class SubprocessCommandRunner:
                 text=True,
                 timeout=timeout_seconds,
                 stdin=subprocess.DEVNULL,
-                env=dict(self.environment) if self.environment is not None else None,
+                env=dict(effective_environment) if effective_environment is not None else None,
             )
         except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
             return CompletedCommand(returncode=127, stdout="", stderr=str(exc))

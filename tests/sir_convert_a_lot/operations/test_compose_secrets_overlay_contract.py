@@ -110,11 +110,14 @@ def test_compose_actions_wraps_only_secret_actions_through_agent_secrets() -> No
         'COMPOSE_SECRET_ACTIONS="${SIR_CONVERT_A_LOT_COMPOSE_SECRET_ACTIONS:-'
         'start recreate build build-clean}"' in script
     )
+    assert 'env -i HOME="${HOME}" PATH="${PATH}"' in script
     assert 'agent-secrets run --set "${COMPOSE_SECRETS_SET}" --' in script
     assert (
         'bash -c "exec sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG '
         in script
     )
+    assert "DOCKER_BUILDKIT=${DOCKER_BUILDKIT}" in script
+    assert "COMPOSE_DOCKER_CLI_BUILD=${COMPOSE_DOCKER_CLI_BUILD}" in script
     assert 'wrapped_cmd+=(-f "${COMPOSE_SECRETS_FILE}")' in script
 
     assert "run_compose_for_action start up -d --build" in script
