@@ -16,7 +16,6 @@ Relationships:
 from __future__ import annotations
 
 import json
-import os
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -37,6 +36,8 @@ from scripts.sir_convert_a_lot.devops import (
 )
 from scripts.sir_convert_a_lot.devops.audio_transcription_sidecar_live_observation_commands import (
     CommandRunner,
+    RuntimeProbeTransport,
+    runtime_probe_transport,
 )
 from scripts.sir_convert_a_lot.devops.audio_transcription_sidecar_live_observations import (
     LIVE_OBSERVATION_SCHEMA_VERSION,
@@ -362,19 +363,20 @@ def _runtime_probe_payload(
     image: str,
     effective_hf_cache_mount: Path,
 ) -> Mapping[str, object]:
+    transport = runtime_probe_transport(
+        runtime_mode=settings.runtime_mode,
+        environment=environment,
+    )
     command = _runtime_probe_command(
         settings=settings,
-        environment=environment,
+        transport=transport,
         image=image,
         effective_hf_cache_mount=effective_hf_cache_mount,
     )
     result = command_runner.run(
         command,
         timeout_seconds=settings.runtime_timeout_seconds,
-        environment=_runtime_probe_environment(
-            settings=settings,
-            environment=environment,
-        ),
+        environment=transport.environment,
     )
     if result.returncode != 0:
         return {}
@@ -387,26 +389,10 @@ def _runtime_probe_payload(
     return {str(key): value for key, value in payload.items() if isinstance(key, str)}
 
 
-def _runtime_probe_environment(
-    *,
-    settings: LiveObservationSettings,
-    environment: Mapping[str, str],
-) -> Mapping[str, str] | None:
-    if settings.runtime_mode == "host":
-        return None
-    hf_token = environment.get("HF_TOKEN", "")
-    if not hf_token.strip():
-        return None
-    return {
-        "HF_TOKEN": hf_token,
-        "PATH": environment.get("PATH", os.environ.get("PATH", "")),
-    }
-
-
 def _runtime_probe_command(
     *,
     settings: LiveObservationSettings,
-    environment: Mapping[str, str],
+    transport: RuntimeProbeTransport,
     image: str,
     effective_hf_cache_mount: Path,
 ) -> tuple[str, ...]:
@@ -419,26 +405,10 @@ def _runtime_probe_command(
         f"HF_HOME={CONTAINER_HF_HOME}",
         "-e",
         f"HF_HUB_CACHE={CONTAINER_HF_HUB_CACHE}",
+        *transport.token_environment_args,
     ]
-    if environment.get("HF_TOKEN", "").strip():
-        env_args.extend(["-e", "HF_TOKEN"])
-    sudo_args = ["sudo", "-n"]
-    if environment.get("HF_TOKEN", "").strip():
-        sudo_args.extend(
-            [
-                "-E",
-                "-H",
-                "env",
-                "-u",
-                "DOCKER_HOST",
-                "-u",
-                "DOCKER_CONTEXT",
-                "-u",
-                "DOCKER_CONFIG",
-            ]
-        )
     command = [
-        *sudo_args,
+        *transport.command_prefix,
         "docker",
         "run",
         "--rm",

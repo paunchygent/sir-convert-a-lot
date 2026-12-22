@@ -101,6 +101,13 @@ if [[ -n "${SIR_CONVERT_A_LOT_COMPOSE_ENV_FILE:-}" ]]; then
   COMPOSE_SOURCE_ENV_FILE="${SIR_CONVERT_A_LOT_COMPOSE_ENV_FILE}"
 fi
 
+COMPOSE_DYNAMIC_KEYS=(
+  SIR_CONVERT_A_LOT_DEPS_IMAGE
+  SIR_CONVERT_A_LOT_IMAGE_TAG
+  SIR_CONVERT_A_LOT_SERVICE_REVISION
+  SIR_CONVERT_A_LOT_EXPECTED_REVISION
+  HULEEDU_INTERNAL_IDENTITY_REMOTE_PROOF_PUBLIC_KEY_HOST_PATH
+)
 COMPOSE_DYNAMIC_ENV_FILE=""
 cleanup_compose_dynamic_env_file() {
   if [[ -n "${COMPOSE_DYNAMIC_ENV_FILE}" && -f "${COMPOSE_DYNAMIC_ENV_FILE}" ]]; then
@@ -127,16 +134,9 @@ prepare_compose_dynamic_env_file() {
     return 0
   fi
 
-  local dynamic_keys=(
-    SIR_CONVERT_A_LOT_DEPS_IMAGE
-    SIR_CONVERT_A_LOT_IMAGE_TAG
-    SIR_CONVERT_A_LOT_SERVICE_REVISION
-    SIR_CONVERT_A_LOT_EXPECTED_REVISION
-    HULEEDU_INTERNAL_IDENTITY_REMOTE_PROOF_PUBLIC_KEY_HOST_PATH
-  )
   local has_dynamic_values=0
   local key
-  for key in "${dynamic_keys[@]}"; do
+  for key in "${COMPOSE_DYNAMIC_KEYS[@]}"; do
     if [[ -n "${!key:-}" ]]; then
       has_dynamic_values=1
       break
@@ -150,7 +150,7 @@ prepare_compose_dynamic_env_file() {
   chmod 700 "${compose_env_snapshot_dir}"
   COMPOSE_DYNAMIC_ENV_FILE="$(mktemp "${compose_env_snapshot_dir}/sir-convert-compose-env.XXXXXX")"
   chmod 600 "${COMPOSE_DYNAMIC_ENV_FILE}"
-  for key in "${dynamic_keys[@]}"; do
+  for key in "${COMPOSE_DYNAMIC_KEYS[@]}"; do
     write_compose_env_line "${key}" >>"${COMPOSE_DYNAMIC_ENV_FILE}"
   done
 }
@@ -190,28 +190,29 @@ run_compose_wrapped() {
   local -a environment_assignments=(
     "DOCKER_BUILDKIT=${DOCKER_BUILDKIT}"
     "COMPOSE_DOCKER_CLI_BUILD=${COMPOSE_DOCKER_CLI_BUILD}"
-    "SIR_CONVERT_A_LOT_SERVICE_REVISION=${SIR_CONVERT_A_LOT_SERVICE_REVISION}"
-    "SIR_CONVERT_A_LOT_EXPECTED_REVISION=${SIR_CONVERT_A_LOT_EXPECTED_REVISION}"
   )
   local dynamic_key
-  for dynamic_key in \
-    SIR_CONVERT_A_LOT_DEPS_IMAGE \
-    SIR_CONVERT_A_LOT_IMAGE_TAG \
-    HULEEDU_INTERNAL_IDENTITY_REMOTE_PROOF_PUBLIC_KEY_HOST_PATH; do
+  for dynamic_key in "${COMPOSE_DYNAMIC_KEYS[@]}"; do
     if [[ -n "${!dynamic_key:-}" ]]; then
       environment_assignments+=("${dynamic_key}=${!dynamic_key}")
     fi
   done
+  local -a elevation_prefix=()
+  local -a command_argv=("${wrapped_cmd[@]}")
   if [[ "${SIR_CONVERT_DOCKER_CMD[0]:-}" == "sudo" ]]; then
     # COMPOSE_CMD starts with `sudo -n`; re-wrap it so only the secrets and the
     # explicit assignments reach the command after sudo, never the caller environment.
-    env -i HOME="${HOME}" PATH="${PATH}" \
-      agent-secrets run --set "${COMPOSE_SECRETS_SET}" -- \
-      bash -c "exec sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG \"\$@\"" \
-      bash "${environment_assignments[@]}" "${wrapped_cmd[@]:2}"
+    elevation_prefix=(
+      bash -c "exec sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG \"\$@\""
+      bash
+    )
+    command_argv=("${wrapped_cmd[@]:2}")
   else
-    agent-secrets run --set "${COMPOSE_SECRETS_SET}" -- "${wrapped_cmd[@]}"
+    elevation_prefix=(env)
   fi
+  env -i HOME="${HOME}" PATH="${PATH}" \
+    agent-secrets run --set "${COMPOSE_SECRETS_SET}" -- \
+    "${elevation_prefix[@]}" "${environment_assignments[@]}" "${command_argv[@]}"
 }
 
 run_compose_for_action() {

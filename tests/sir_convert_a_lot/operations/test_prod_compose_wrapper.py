@@ -19,15 +19,17 @@ from pathlib import Path
 from tests.sir_convert_a_lot.operations.compose_wrapper_fakes import (
     PROD_COMPOSE_SCRIPT,
     REPO_ROOT,
-    _current_rocm_identity,
-    _run_wrapper,
-    _with_fake_hemma_env,
-    _with_fake_prod_compose_env,
     _write_fake_agent_secrets,
     _write_fake_docker,
     _write_fake_hemma_services,
     _write_fake_python,
     _write_fake_sudo,
+)
+from tests.sir_convert_a_lot.operations.compose_wrapper_fixtures import (
+    _current_rocm_identity,
+    _run_wrapper,
+    _with_fake_hemma_env,
+    _with_fake_prod_compose_env,
 )
 
 
@@ -47,6 +49,8 @@ def test_prod_compose_recreate_maps_to_production_compose_surface(tmp_path: Path
     env["FAKE_DOCKER_LOG_SECRETS"] = "1"
     env["SIR_CONVERT_A_LOT_SERVICE_REVISION"] = "prod_rev"
     env["SIR_CONVERT_A_LOT_EXPECTED_REVISION"] = "prod_rev"
+    env.pop("SIR_CONVERT_A_LOT_V2_API_KEY", None)
+    env.pop("HF_TOKEN", None)
     env = _with_fake_hemma_env(env)
     env = _with_fake_prod_compose_env(env, tmp_path)
 
@@ -70,6 +74,11 @@ def test_prod_compose_recreate_maps_to_production_compose_surface(tmp_path: Path
     assert "COMPOSE_DOCKER_CLI_BUILD=1" in sudo_compose_line
     assert "SIR_CONVERT_A_LOT_SERVICE_REVISION=prod_rev" in sudo_compose_line
     assert "SIR_CONVERT_A_LOT_EXPECTED_REVISION=prod_rev" in sudo_compose_line
+    sudo_env_present = next(line for line in log_lines if line.startswith("sudo_env_present="))
+    assert set(sudo_env_present.split("=", maxsplit=1)[1].split(",")) == {
+        "SIR_CONVERT_A_LOT_V2_API_KEY",
+        "HF_TOKEN",
+    }
     source_env_path = tmp_path / "prod-compose.env"
     assert f"--env-file {source_env_path} --env-file " in sudo_compose_line
     snapshot_path = Path(

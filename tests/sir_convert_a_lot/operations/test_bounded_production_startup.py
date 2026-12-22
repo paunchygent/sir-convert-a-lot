@@ -24,8 +24,11 @@ from tests.sir_convert_a_lot.operations.bounded_startup_fakes import (
 )
 from tests.sir_convert_a_lot.operations.compose_wrapper_fakes import (
     REPO_ROOT,
-    _write_clean_environment_proof_stubs,
+    _write_fake_agent_secrets,
+    _write_fake_docker,
+    _write_fake_sudo,
 )
+from tests.sir_convert_a_lot.operations.compose_wrapper_fixtures import _write_fake_env_files
 
 
 def _wrapped_up_boundary(command: list[str]) -> None:
@@ -109,31 +112,46 @@ def test_compose_secrets_command_runs_agent_secrets_with_clean_environment(
 ) -> None:
     fake_bin = tmp_path / "fake-bin"
     fake_bin.mkdir()
+    _write_fake_docker(fake_bin)
+    _write_fake_sudo(fake_bin)
+    _write_fake_agent_secrets(fake_bin)
     log_path = tmp_path / "docker.log"
-    _write_clean_environment_proof_stubs(fake_bin, log_path)
     monkeypatch.setenv("PATH", f"{fake_bin}:{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_DOCKER_LOG", str(log_path))
+    monkeypatch.setenv("FAKE_DOCKER_LOG_SECRETS", "1")
     monkeypatch.setenv("SIR_CONVERT_A_LOT_DOCKER_USE_SUDO", "1")
+    monkeypatch.delenv("SIR_CONVERT_A_LOT_V2_API_KEY", raising=False)
+    monkeypatch.delenv("HF_TOKEN", raising=False)
     monkeypatch.setenv("COMPOSE_PROJECT_NAME", "caller-project")
     monkeypatch.setenv("DOCKER_TLS_VERIFY", "1")
     monkeypatch.setenv("DOCKER_CERT_PATH", "/caller/certs")
     monkeypatch.setenv("DOCKER_HOST", "tcp://caller:2376")
     monkeypatch.setenv("DOCKER_CONTEXT", "caller-context")
     monkeypatch.setenv("DOCKER_CONFIG", "/caller/docker-config")
+    _write_fake_env_files(dict(os.environ))
     environment = startup._compose_environment(head=HEAD, dependency_image=DEPENDENCY_IMAGE)
     runner = runtime.CommandRunner(project_root=REPO_ROOT, deadline=time.monotonic() + 30.0)
     command = [*runtime.compose_secrets_command(environment), "-f", "compose.yaml", "build"]
 
     runner.run(command, environment=environment)
 
-    log_text = log_path.read_text(encoding="utf-8")
-    assert "secret=present" in log_text
-    assert "compose_project_name=absent" in log_text
-    assert "docker_tls_verify=absent" in log_text
-    assert "docker_cert_path=absent" in log_text
-    assert "docker_host=absent" in log_text
-    assert "docker_context=absent" in log_text
-    assert "docker_config=absent" in log_text
-    assert "docker_buildkit=1" in log_text
+    log_lines = log_path.read_text(encoding="utf-8").splitlines()
+    sudo_compose_line = next(
+        line
+        for line in log_lines
+        if line.startswith("sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG ")
+        and " docker compose " in line
+    )
+    assert "DOCKER_BUILDKIT=1" in sudo_compose_line
+    assert "COMPOSE_DOCKER_CLI_BUILD=1" in sudo_compose_line
+    assert f"SIR_CONVERT_A_LOT_SERVICE_REVISION={HEAD}" in sudo_compose_line
+    sudo_env_present = next(line for line in log_lines if line.startswith("sudo_env_present="))
+    assert set(sudo_env_present.split("=", maxsplit=1)[1].split(",")) == {
+        "SIR_CONVERT_A_LOT_V2_API_KEY",
+        "HF_TOKEN",
+    }
+    assert "secret_env SIR_CONVERT_A_LOT_V2_API_KEY=present" in log_lines
+    assert "secret_env HF_TOKEN=present" in log_lines
 
 
 def test_absent_api_and_worker_are_created_through_wrapped_up(

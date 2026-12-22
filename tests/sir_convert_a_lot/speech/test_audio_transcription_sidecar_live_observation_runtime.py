@@ -300,6 +300,55 @@ def test_operator_command_loads_repo_env_without_exposing_secret_values(
     assert hf_home.as_posix() not in persisted_text
 
 
+def test_runtime_probe_transport_decides_docker_token_transport_once() -> None:
+    command_module = importlib.import_module(
+        "scripts.sir_convert_a_lot.devops.audio_transcription_sidecar_live_observation_commands"
+    )
+    secret_value = "hf_private_token_value_for_probe"
+    token_environment = {
+        "HF_TOKEN": secret_value,
+        "PATH": "/usr/bin",
+        "COMPOSE_PROJECT_NAME": "caller-project",
+    }
+
+    transport = command_module.runtime_probe_transport(
+        runtime_mode="docker",
+        environment=token_environment,
+    )
+
+    assert transport.command_prefix == (
+        "sudo",
+        "-n",
+        "-E",
+        "-H",
+        "env",
+        "-u",
+        "DOCKER_HOST",
+        "-u",
+        "DOCKER_CONTEXT",
+        "-u",
+        "DOCKER_CONFIG",
+    )
+    assert transport.token_environment_args == ("-e", "HF_TOKEN")
+    assert transport.environment == {"HF_TOKEN": secret_value, "PATH": "/usr/bin"}
+
+    token_absent = command_module.runtime_probe_transport(
+        runtime_mode="docker",
+        environment={"PATH": "/usr/bin"},
+    )
+    assert token_absent.command_prefix == ("sudo", "-n")
+    assert token_absent.token_environment_args == ()
+    assert token_absent.environment is None
+
+    host = command_module.runtime_probe_transport(
+        runtime_mode="host",
+        environment=token_environment,
+    )
+    assert host.command_prefix == ()
+    assert host.token_environment_args == ()
+    assert host.environment is None
+
+
 def test_subprocess_runner_forwards_loaded_operator_environment() -> None:
     command_module = importlib.import_module(
         "scripts.sir_convert_a_lot.devops.audio_transcription_sidecar_live_observation_commands"

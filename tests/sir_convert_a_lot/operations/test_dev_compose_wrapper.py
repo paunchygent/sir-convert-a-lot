@@ -20,10 +20,10 @@ from pathlib import Path
 from tests.sir_convert_a_lot.operations.compose_wrapper_fakes import (
     DEV_COMPOSE_SCRIPT,
     REPO_ROOT,
-    _run_wrapper,
     _write_fake_docker,
     _write_fake_docker_without_compose_plugin,
 )
+from tests.sir_convert_a_lot.operations.compose_wrapper_fixtures import _run_wrapper
 
 
 def test_dev_compose_requires_action_argument() -> None:

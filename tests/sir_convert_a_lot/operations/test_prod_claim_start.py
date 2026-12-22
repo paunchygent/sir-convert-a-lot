@@ -26,14 +26,16 @@ from tests.sir_convert_a_lot.operations.compose_wrapper_fakes import (
     DEV_COMPOSE_SCRIPT,
     PROD_COMPOSE_SCRIPT,
     REPO_ROOT,
-    _run_wrapper,
-    _with_fake_hemma_env,
-    _with_fake_prod_compose_env,
     _write_fake_agent_secrets,
     _write_fake_docker,
     _write_fake_hemma_services,
     _write_fake_python,
     _write_fake_sudo,
+)
+from tests.sir_convert_a_lot.operations.compose_wrapper_fixtures import (
+    _run_wrapper,
+    _with_fake_hemma_env,
+    _with_fake_prod_compose_env,
 )
 
 PROD_CLAIM_START_SCRIPT = REPO_ROOT / "scripts" / "devops" / "prod-claim-start.sh"

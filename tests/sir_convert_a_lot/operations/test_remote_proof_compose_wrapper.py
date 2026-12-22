@@ -19,12 +19,14 @@ from pathlib import Path
 from tests.sir_convert_a_lot.operations.compose_wrapper_fakes import (
     REMOTE_PROOF_COMPOSE_SCRIPT,
     REPO_ROOT,
-    _run_wrapper,
-    _with_fake_hemma_env,
-    _with_fake_remote_proof_trust_env,
     _write_fake_agent_secrets,
     _write_fake_docker,
     _write_fake_sudo,
+)
+from tests.sir_convert_a_lot.operations.compose_wrapper_fixtures import (
+    _run_wrapper,
+    _with_fake_hemma_env,
+    _with_fake_remote_proof_trust_env,
 )
 
 
@@ -47,6 +49,8 @@ def test_remote_proof_wrapper_routes_compose_and_deps_through_shared_sudo_docker
     env["SIR_CONVERT_A_LOT_PRUNE_SUPERSEDED_DEPS_IMAGES"] = "1"
     env["SIR_CONVERT_A_LOT_SERVICE_REVISION"] = "remote_proof_rev"
     env["SIR_CONVERT_A_LOT_EXPECTED_REVISION"] = "remote_proof_rev"
+    env.pop("SIR_CONVERT_A_LOT_V2_API_KEY", None)
+    env.pop("HF_TOKEN", None)
     env = _with_fake_hemma_env(env)
     env = _with_fake_remote_proof_trust_env(env, tmp_path)
 
@@ -76,6 +80,12 @@ def test_remote_proof_wrapper_routes_compose_and_deps_through_shared_sudo_docker
     assert f"-f {REPO_ROOT / 'compose.remote-proof.secrets.yaml'}" in log_text
     assert "compose.secrets.yaml" not in log_text
     assert "secret_env SIR_CONVERT_A_LOT_V2_API_KEY=present" in log_text
+    assert "secret_env HF_TOKEN=present" in log_text
+    sudo_env_present = next(line for line in log_lines if line.startswith("sudo_env_present="))
+    assert set(sudo_env_present.split("=", maxsplit=1)[1].split(",")) == {
+        "SIR_CONVERT_A_LOT_V2_API_KEY",
+        "HF_TOKEN",
+    }
     assert f"env_file_secret_lines {tmp_path / 'remote-proof.env'}=0" in log_lines
     keys_prefix = f"env_file_keys {tmp_path}/sir-convert-compose-env."
     keys_line = next(line for line in log_lines if line.startswith(keys_prefix))

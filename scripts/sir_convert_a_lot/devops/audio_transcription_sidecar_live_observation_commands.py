@@ -12,10 +12,56 @@ Relationships:
 
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
+
+RuntimeMode = Literal["host", "docker"]
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeProbeTransport:
+    """Docker runtime probe token transport decided once for a probe command."""
+
+    command_prefix: tuple[str, ...]
+    token_environment_args: tuple[str, ...]
+    environment: Mapping[str, str] | None
+
+
+def runtime_probe_transport(
+    *,
+    runtime_mode: RuntimeMode,
+    environment: Mapping[str, str],
+) -> RuntimeProbeTransport:
+    """Decide the probe command prefix, Docker token flag and subprocess environment."""
+
+    if runtime_mode == "host":
+        return RuntimeProbeTransport((), (), None)
+    hf_token = environment.get("HF_TOKEN", "")
+    if not hf_token.strip():
+        return RuntimeProbeTransport(("sudo", "-n"), (), None)
+    return RuntimeProbeTransport(
+        (
+            "sudo",
+            "-n",
+            "-E",
+            "-H",
+            "env",
+            "-u",
+            "DOCKER_HOST",
+            "-u",
+            "DOCKER_CONTEXT",
+            "-u",
+            "DOCKER_CONFIG",
+        ),
+        ("-e", "HF_TOKEN"),
+        {
+            "HF_TOKEN": hf_token,
+            "PATH": environment.get("PATH", os.environ.get("PATH", "")),
+        },
+    )
 
 
 @dataclass(frozen=True, slots=True)
