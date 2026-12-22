@@ -123,8 +123,9 @@ class FailureProjectionCommandRunner:
         command: Sequence[str],
         *,
         timeout_seconds: float,
+        environment: Mapping[str, str] | None = None,
     ) -> CompletedCommand:
-        del timeout_seconds
+        del timeout_seconds, environment
         if _runs_runtime_probe(command):
             return CompletedCommand(
                 returncode=0,

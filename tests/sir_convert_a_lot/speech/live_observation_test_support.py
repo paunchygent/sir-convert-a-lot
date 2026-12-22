@@ -27,16 +27,19 @@ class FakeCommandRunner:
         self._completed_command = command_module.CompletedCommand
         self._runtime_probe_payload = dict(runtime_probe_payload)
         self.commands: list[tuple[str, ...]] = []
+        self.environments: list[Mapping[str, str] | None] = []
 
     def run(
         self,
         command: Sequence[str],
         *,
         timeout_seconds: float,
+        environment: Mapping[str, str] | None = None,
     ) -> object:
         del timeout_seconds
         normalized = tuple(command)
         self.commands.append(normalized)
+        self.environments.append(None if environment is None else dict(environment))
         if normalized[:4] == ("sudo", "-n", "docker", "buildx"):
             return self._completed_command(returncode=0, stdout="image-built\n", stderr="")
         if _runs_runtime_probe(normalized):

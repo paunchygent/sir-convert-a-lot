@@ -68,12 +68,20 @@ class CommandRunner:
         environment: Mapping[str, str] | None = None,
         dependency_boundary: bool = False,
     ) -> CommandResult:
-        merged_environment = os.environ.copy()
-        if environment is not None:
-            merged_environment.update(environment)
+        command_list = list(command)
+        if command_list and command_list[0] == "agent-secrets":
+            # agent-secrets injects the secret set; start it with only HOME and PATH
+            # so unrelated caller variables cannot cross the later sudo -E boundary.
+            merged_environment = {
+                name: os.environ[name] for name in ("HOME", "PATH") if name in os.environ
+            }
+        else:
+            merged_environment = os.environ.copy()
+            if environment is not None:
+                merged_environment.update(environment)
         try:
             completed = subprocess.run(
-                list(command),
+                command_list,
                 cwd=self.project_root,
                 env=merged_environment,
                 capture_output=True,
@@ -83,13 +91,13 @@ class CommandRunner:
             )
         except subprocess.TimeoutExpired as exc:
             raise StartupFailure(
-                f"command timed out: {' '.join(command)}", outcome="timed_out"
+                f"command timed out: {' '.join(command_list)}", outcome="timed_out"
             ) from exc
         if completed.returncode != 0:
             diagnostic = completed.stderr.strip() or completed.stdout.strip() or "no diagnostic"
             outcome = "dependency_unhealthy" if dependency_boundary else "failed"
             raise StartupFailure(
-                f"command failed ({completed.returncode}): {' '.join(command)}: {diagnostic}",
+                f"command failed ({completed.returncode}): {' '.join(command_list)}: {diagnostic}",
                 outcome=outcome,
             )
         return CommandResult(stdout=completed.stdout, stderr=completed.stderr)
@@ -115,8 +123,8 @@ SECRETS_COMPOSE_FILE = "compose.secrets.yaml"
 
 def compose_secrets_command(environment: Mapping[str, str]) -> list[str]:
     command = docker_command()
+    assignments = [f"{name}={value}" for name, value in sorted(environment.items())]
     if command == ["sudo", "-n", "docker"]:
-        assignments = [f"{name}={value}" for name, value in sorted(environment.items())]
         return [
             "agent-secrets",
             "run",
@@ -125,14 +133,24 @@ def compose_secrets_command(environment: Mapping[str, str]) -> list[str]:
             "--",
             "bash",
             "-c",
-            'exec sudo -n --preserve-env="$AGENT_SECRETS_VARIABLES" "$@"',
+            'exec sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG "$@"',
             "bash",
             "env",
             *assignments,
             "docker",
             "compose",
         ]
-    return ["agent-secrets", "run", "--set", AGENT_SECRETS_PROD_SET, "--", *command, "compose"]
+    return [
+        "agent-secrets",
+        "run",
+        "--set",
+        AGENT_SECRETS_PROD_SET,
+        "--",
+        "env",
+        *assignments,
+        *command,
+        "compose",
+    ]
 
 
 def inspect_image(

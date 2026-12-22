@@ -36,6 +36,8 @@ from scripts.sir_convert_a_lot.devops import (
 )
 from scripts.sir_convert_a_lot.devops.audio_transcription_sidecar_live_observation_commands import (
     CommandRunner,
+    RuntimeProbeTransport,
+    runtime_probe_transport,
 )
 from scripts.sir_convert_a_lot.devops.audio_transcription_sidecar_live_observations import (
     LIVE_OBSERVATION_SCHEMA_VERSION,
@@ -361,13 +363,21 @@ def _runtime_probe_payload(
     image: str,
     effective_hf_cache_mount: Path,
 ) -> Mapping[str, object]:
+    transport = runtime_probe_transport(
+        runtime_mode=settings.runtime_mode,
+        environment=environment,
+    )
     command = _runtime_probe_command(
         settings=settings,
-        environment=environment,
+        transport=transport,
         image=image,
         effective_hf_cache_mount=effective_hf_cache_mount,
     )
-    result = command_runner.run(command, timeout_seconds=settings.runtime_timeout_seconds)
+    result = command_runner.run(
+        command,
+        timeout_seconds=settings.runtime_timeout_seconds,
+        environment=transport.environment,
+    )
     if result.returncode != 0:
         return {}
     try:
@@ -382,7 +392,7 @@ def _runtime_probe_payload(
 def _runtime_probe_command(
     *,
     settings: LiveObservationSettings,
-    environment: Mapping[str, str],
+    transport: RuntimeProbeTransport,
     image: str,
     effective_hf_cache_mount: Path,
 ) -> tuple[str, ...]:
@@ -395,14 +405,10 @@ def _runtime_probe_command(
         f"HF_HOME={CONTAINER_HF_HOME}",
         "-e",
         f"HF_HUB_CACHE={CONTAINER_HF_HUB_CACHE}",
+        *transport.token_environment_args,
     ]
-    if environment.get("HF_TOKEN", "").strip():
-        env_args.extend(["-e", "HF_TOKEN"])
-    sudo_args = ["sudo", "-n"]
-    if environment.get("HF_TOKEN", "").strip():
-        sudo_args.append("--preserve-env=HF_TOKEN")
     command = [
-        *sudo_args,
+        *transport.command_prefix,
         "docker",
         "run",
         "--rm",

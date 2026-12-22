@@ -1,31 +1,28 @@
-"""Shared fakes and fixtures for the compose wrapper test modules.
+"""Shared executable fakes for the compose wrapper test modules.
 
 Purpose:
-    Provide the fake docker/sudo/agent-secrets binaries, wrapper runners and
-    lane environment fixtures shared by the local, production and remote-proof
-    compose wrapper tests.
+    Provide the fake docker/sudo/agent-secrets binaries shared by the local,
+    production and remote-proof compose wrapper tests.
 
 Relationships:
-    - Imported by test_dev_compose_wrapper.py, test_prod_compose_wrapper.py and
-      test_remote_proof_compose_wrapper.py.
+    - Imported by the compose wrapper tests and the lane fixtures in
+      `tests.sir_convert_a_lot.operations.compose_wrapper_fixtures`.
 """
 
 from __future__ import annotations
 
 import stat
-import subprocess
 import sys
 from pathlib import Path
-
-from scripts.sir_convert_a_lot.devops.service_dependency_inputs import (
-    build_project_dependency_image_identity_payload,
-)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEV_COMPOSE_SCRIPT = REPO_ROOT / "scripts" / "devops" / "dev-compose.sh"
 PROD_COMPOSE_SCRIPT = REPO_ROOT / "scripts" / "devops" / "prod-compose.sh"
 REMOTE_PROOF_COMPOSE_SCRIPT = REPO_ROOT / "scripts" / "devops" / "remote-proof-compose.sh"
-SERVICE_REQUIREMENTS = REPO_ROOT / "docker" / "service-deps" / "service-requirements.txt"
+
+
+def _mark_fake_bin(script_dir: Path) -> None:
+    (script_dir / ".fake-bin").write_text("", encoding="utf-8")
 
 
 def _write_fake_docker(script_dir: Path) -> None:
@@ -33,6 +30,11 @@ def _write_fake_docker(script_dir: Path) -> None:
     fake_docker.write_text(
         """#!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "${script_dir}/fake-env" ]]; then
+  # shellcheck source=/dev/null
+  source "${script_dir}/fake-env"
+fi
 
 case "${1:-}" in
   compose)
@@ -188,6 +190,7 @@ exit 0
         encoding="utf-8",
     )
     fake_docker.chmod(fake_docker.stat().st_mode | stat.S_IXUSR)
+    _mark_fake_bin(script_dir)
 
 
 def _write_fake_docker_without_compose_plugin(script_dir: Path) -> None:
@@ -195,6 +198,11 @@ def _write_fake_docker_without_compose_plugin(script_dir: Path) -> None:
     fake_docker.write_text(
         """#!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "${script_dir}/fake-env" ]]; then
+  # shellcheck source=/dev/null
+  source "${script_dir}/fake-env"
+fi
 
 if [[ "${1:-}" == "compose" && "${2:-}" == "version" ]]; then
   echo "fake-docker: compose plugin missing" >&2
@@ -205,6 +213,7 @@ exit 0
         encoding="utf-8",
     )
     fake_docker.chmod(fake_docker.stat().st_mode | stat.S_IXUSR)
+    _mark_fake_bin(script_dir)
 
 
 def _write_fake_sudo(script_dir: Path) -> None:
@@ -212,42 +221,73 @@ def _write_fake_sudo(script_dir: Path) -> None:
     fake_sudo.write_text(
         """#!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "${script_dir}/fake-env" ]]; then
+  # shellcheck source=/dev/null
+  source "${script_dir}/fake-env"
+fi
 
 if [[ -n "${FAKE_DOCKER_LOG:-}" ]]; then
   printf "sudo %s\\n" "$*" >>"${FAKE_DOCKER_LOG}"
+  if [[ -n "${SIR_CONVERT_A_LOT_V2_API_KEY:-}" || -n "${HF_TOKEN:-}" ]]; then
+    observed_names=(
+      SIR_CONVERT_A_LOT_V2_API_KEY
+      HF_TOKEN
+      COMPOSE_PROJECT_NAME
+      DOCKER_TLS_VERIFY
+      DOCKER_CERT_PATH
+      DOCKER_HOST
+      DOCKER_CONTEXT
+      DOCKER_CONFIG
+    )
+    present_names_csv=""
+    for observed_name in "${observed_names[@]}"; do
+      if [[ -n "${!observed_name:-}" ]]; then
+        if [[ -z "${present_names_csv}" ]]; then
+          present_names_csv="${observed_name}"
+        else
+          present_names_csv="${present_names_csv},${observed_name}"
+        fi
+      fi
+    done
+    printf "sudo_env_present=%s\\n" "${present_names_csv}" >>"${FAKE_DOCKER_LOG}"
+  fi
 fi
-preserve_env_list=""
 sudo_args=("$@")
+preserve_environment="0"
 while [[ "${#sudo_args[@]}" -gt 0 ]]; do
   case "${sudo_args[0]}" in
     -n)
       sudo_args=("${sudo_args[@]:1}")
       ;;
-    --preserve-env=*)
-      preserve_env_list="${sudo_args[0]#--preserve-env=}"
+    -E)
+      preserve_environment="1"
       sudo_args=("${sudo_args[@]:1}")
+      ;;
+    -H)
+      sudo_args=("${sudo_args[@]:1}")
+      ;;
+    --preserve-env=*)
+      echo "fake-sudo: --preserve-env is retired; use -E" >&2
+      exit 91
       ;;
     *)
       break
       ;;
   esac
 done
-unset SIR_CONVERT_A_LOT_SERVICE_REVISION
-unset SIR_CONVERT_A_LOT_EXPECTED_REVISION
-secret_probe_names=(
-  SIR_CONVERT_A_LOT_V2_API_KEY
-  HF_TOKEN
-)
-for secret_name in "${secret_probe_names[@]}"; do
-  if [[ ",${preserve_env_list}," != *",${secret_name},"* ]]; then
-    unset "${secret_name}"
-  fi
-done
+if [[ "${preserve_environment}" != "1" ]]; then
+  unset SIR_CONVERT_A_LOT_SERVICE_REVISION
+  unset SIR_CONVERT_A_LOT_EXPECTED_REVISION
+  unset SIR_CONVERT_A_LOT_V2_API_KEY
+  unset HF_TOKEN
+fi
 exec "${sudo_args[@]}"
 """,
         encoding="utf-8",
     )
     fake_sudo.chmod(fake_sudo.stat().st_mode | stat.S_IXUSR)
+    _mark_fake_bin(script_dir)
 
 
 def _write_fake_agent_secrets(script_dir: Path) -> None:
@@ -255,6 +295,11 @@ def _write_fake_agent_secrets(script_dir: Path) -> None:
     fake_agent_secrets.write_text(
         """#!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "${script_dir}/fake-env" ]]; then
+  # shellcheck source=/dev/null
+  source "${script_dir}/fake-env"
+fi
 
 if [[ -n "${FAKE_DOCKER_LOG:-}" ]]; then
   printf "agent-secrets %s\\n" "$*" >>"${FAKE_DOCKER_LOG}"
@@ -280,11 +325,10 @@ case "${set_name}" in
   sir-convert-a-lot-prod)
     export SIR_CONVERT_A_LOT_V2_API_KEY="test-store-prod-key"
     export HF_TOKEN="test-store-hf-token"
-    export AGENT_SECRETS_VARIABLES="HF_TOKEN,SIR_CONVERT_A_LOT_V2_API_KEY"
     ;;
   sir-convert-a-lot-remote-proof)
     export SIR_CONVERT_A_LOT_V2_API_KEY="test-store-remote-proof-key"
-    export AGENT_SECRETS_VARIABLES="SIR_CONVERT_A_LOT_V2_API_KEY"
+    export HF_TOKEN="test-store-remote-proof-hf-token"
     ;;
   *)
     echo "fake-agent-secrets: unknown set: ${set_name}" >&2
@@ -296,6 +340,7 @@ exec "${args[@]}"
         encoding="utf-8",
     )
     fake_agent_secrets.chmod(fake_agent_secrets.stat().st_mode | stat.S_IXUSR)
+    _mark_fake_bin(script_dir)
 
 
 def _write_fake_python(script_dir: Path) -> None:
@@ -304,6 +349,11 @@ def _write_fake_python(script_dir: Path) -> None:
     fake_python.write_text(
         f"""#!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd "$(dirname "${{BASH_SOURCE[0]}}")" && pwd)"
+if [[ -f "${{script_dir}}/fake-env" ]]; then
+  # shellcheck source=/dev/null
+  source "${{script_dir}}/fake-env"
+fi
 
 if [[ "${{1:-}}" == "-m" \\
   && "${{2:-}}" == "scripts.sir_convert_a_lot.devops.bounded_production_startup" \\
@@ -322,6 +372,7 @@ exec "{real_python}" "$@"
         encoding="utf-8",
     )
     fake_python.chmod(fake_python.stat().st_mode | stat.S_IXUSR)
+    _mark_fake_bin(script_dir)
 
 
 def _write_fake_hemma_services(script_dir: Path) -> None:
@@ -336,6 +387,11 @@ def _write_fake_hemma_services(script_dir: Path) -> None:
     fake_hemma_services.write_text(
         """#!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "${script_dir}/fake-env" ]]; then
+  # shellcheck source=/dev/null
+  source "${script_dir}/fake-env"
+fi
 
 if [[ -n "${FAKE_DOCKER_LOG:-}" ]]; then
   printf "hemma-services %s\\n" "$*" >>"${FAKE_DOCKER_LOG}"
@@ -369,90 +425,4 @@ exit "${exit_code}"
         encoding="utf-8",
     )
     fake_hemma_services.chmod(fake_hemma_services.stat().st_mode | stat.S_IXUSR)
-
-
-def _run_wrapper(
-    script_path: Path, args: list[str], env: dict[str, str]
-) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["/bin/bash", str(script_path), *args],
-        cwd=REPO_ROOT,
-        env=env,
-        text=True,
-        capture_output=True,
-    )
-
-
-def _with_fake_hemma_env(env: dict[str, str]) -> dict[str, str]:
-    """Return env values that satisfy the production-wrapper Hemma guard."""
-    updated = dict(env)
-    updated["SIR_CONVERT_A_LOT_CURRENT_HOSTNAME"] = "test-hemma"
-    updated["SIR_CONVERT_A_LOT_HEMMA_LOCAL_HOSTNAME"] = "test-hemma"
-    updated["SIR_CONVERT_A_LOT_HEMMA_ROOT"] = str(REPO_ROOT)
-    updated["SIR_CONVERT_A_LOT_CURRENT_SKILL_REPOSITORY"] = str(REPO_ROOT / ".test-skills")
-    updated["SIR_CONVERT_A_LOT_HEMMA_SKILL_REPOSITORY"] = str(REPO_ROOT / ".test-skills")
-    return updated
-
-
-def _with_fake_prod_compose_env(env: dict[str, str], tmp_path: Path) -> dict[str, str]:
-    """Provide isolated source and snapshot directories for production Compose tests."""
-    updated = dict(env)
-    source_env = tmp_path / "prod-compose.env"
-    source_env.write_text(
-        "\n".join(
-            (
-                "SIR_CONVERT_A_LOT_SERVICE_REVISION=source_service_revision",
-                "SIR_CONVERT_A_LOT_EXPECTED_REVISION=source_expected_revision",
-                "SIR_CONVERT_A_LOT_V2_API_KEY=source-env-api-key",
-                "HF_TOKEN=source-env-hf-token",
-                "UNRELATED_SOURCE_VALUE=not-observed",
-                "",
-            )
-        ),
-        encoding="utf-8",
-    )
-    snapshot_dir = tmp_path / "compose-env-snapshots"
-    updated["SIR_CONVERT_A_LOT_COMPOSE_ENV_FILE"] = str(source_env)
-    updated["SIR_CONVERT_A_LOT_COMPOSE_ENV_SNAPSHOT_DIR"] = str(snapshot_dir)
-    return updated
-
-
-def _with_fake_remote_proof_trust_env(env: dict[str, str], tmp_path: Path) -> dict[str, str]:
-    updated = dict(env)
-    trust_dir = tmp_path / "remote-proof-trust"
-    trust_dir.mkdir(parents=True)
-    (trust_dir / "gateway-internal-identity-public-key.pem").write_text(
-        "-----BEGIN PUBLIC KEY-----\nfake-test-key\n-----END PUBLIC KEY-----\n",
-        encoding="utf-8",
-    )
-    remote_proof_env = tmp_path / "remote-proof.env"
-    remote_proof_env.write_text(
-        "\n".join(
-            (
-                (
-                    "HULEEDU_INTERNAL_IDENTITY_REMOTE_PROOF_TRUST_PROFILE_JSON="
-                    '\'{"key_id":"gateway-identity-rs256-v1"}\''
-                ),
-                "",
-            )
-        ),
-        encoding="utf-8",
-    )
-    updated["SIR_CONVERT_A_LOT_REMOTE_PROOF_ENV_FILE"] = str(remote_proof_env)
-    updated["SIR_CONVERT_A_LOT_REMOTE_PROOF_TRUST_DIR"] = str(trust_dir)
-    updated.pop("HULEEDU_INTERNAL_IDENTITY_REMOTE_PROOF_TRUST_PROFILE_JSON", None)
-    updated.pop("HULEEDU_INTERNAL_IDENTITY_REMOTE_PROOF_PUBLIC_KEY_HOST_PATH", None)
-    return updated
-
-
-def _current_rocm_identity() -> dict[str, str]:
-    payload = build_project_dependency_image_identity_payload(
-        project_root=REPO_ROOT,
-        requirements_text=SERVICE_REQUIREMENTS.read_text(encoding="utf-8"),
-        runtime_kind="rocm",
-    )
-    return {
-        "dependency_hash": str(payload["dependency_hash"]),
-        "dependency_image_hash": str(payload["dependency_image_hash"]),
-        "recipe_hash": str(payload["recipe_hash"]),
-    }
+    _mark_fake_bin(script_dir)

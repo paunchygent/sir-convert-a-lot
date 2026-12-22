@@ -15,7 +15,10 @@ Relationships:
 from __future__ import annotations
 
 import ast
-from collections.abc import Callable
+import os
+import shlex
+import stat
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import pytest
@@ -26,6 +29,7 @@ from scripts.sir_convert_a_lot.devops.tts_sidecar_benchmark_runtime import (
     CONTAINER_HF_HUB_CACHE,
     BenchmarkSettings,
     _build_runtime_metadata_probe_python,
+    docker_checked,
     prefetch_qwen3_tts_assets,
     start_sidecar,
 )
@@ -109,11 +113,9 @@ def test_prefetch_qwen3_tts_assets_downloads_tokenizer_and_enables_triton(
     stage_config_path.write_text("stage_args: []\n", encoding="utf-8")
     hf_cache_dir = tmp_path / "hf-cache"
     recorded_commands: list[list[str]] = []
-    recorded_preserve_env: list[tuple[str, ...]] = []
+    recorded_preserve_env: list[bool] = []
 
-    def _fake_docker_checked(
-        args: list[str], *, label: str, preserve_env: tuple[str, ...] = ()
-    ) -> str:
+    def _fake_docker_checked(args: list[str], *, label: str, preserve_env: bool = False) -> str:
         assert label == "docker run tts-sidecar tokenizer prefetch"
         recorded_commands.append(args)
         recorded_preserve_env.append(preserve_env)
@@ -142,10 +144,10 @@ def test_prefetch_qwen3_tts_assets_downloads_tokenizer_and_enables_triton(
     assert "VLLM_USE_TRITON_FLASH_ATTN=1" in command
     assert "Qwen/Qwen3-TTS-Tokenizer-12Hz" in command[-1]
     if hf_token_present:
-        assert recorded_preserve_env == [("HF_TOKEN",)]
+        assert recorded_preserve_env == [True]
         assert command[command.index("HF_TOKEN") - 1] == "-e"
     else:
-        assert recorded_preserve_env == [()]
+        assert recorded_preserve_env == [False]
         assert "HF_TOKEN" not in command
 
 
@@ -189,11 +191,9 @@ def test_start_sidecar_uses_persistent_hf_cache_contract(
     hf_cache_dir = tmp_path / "hf-cache"
     recorded_commands: list[list[str]] = []
 
-    def _fake_docker_checked(
-        args: list[str], *, label: str, preserve_env: tuple[str, ...] = ()
-    ) -> str:
+    def _fake_docker_checked(args: list[str], *, label: str, preserve_env: bool = False) -> str:
         assert label == "docker run tts-sidecar sidecar"
-        assert preserve_env == ()
+        assert preserve_env is False
         recorded_commands.append(args)
         return "container-id"
 
@@ -237,11 +237,20 @@ def test_model_launches_preserve_hf_token_name_across_sudo_without_value(
     stage_config_path.write_text("model: test\n", encoding="utf-8")
     token_sentinel = "hf_synthetic_marker_value"
     monkeypatch.setenv("HF_TOKEN", token_sentinel)
+    monkeypatch.setenv("COMPOSE_PROJECT_NAME", "caller-project")
+    monkeypatch.setenv("DOCKER_TLS_VERIFY", "1")
     recorded_commands: list[list[str]] = []
+    recorded_environments: list[Mapping[str, str] | None] = []
 
-    def _fake_run_checked(command: list[str], *, label: str) -> str:
+    def _fake_run_checked(
+        command: list[str],
+        *,
+        label: str,
+        env: Mapping[str, str] | None = None,
+    ) -> str:
         assert label == expected_label
         recorded_commands.append(command)
+        recorded_environments.append(env)
         return "{}"
 
     monkeypatch.setattr(
@@ -257,13 +266,72 @@ def test_model_launches_preserve_hf_token_name_across_sudo_without_value(
     launch(settings)
 
     command = recorded_commands[0]
-    assert command[:3] == ["sudo", "-n", "--preserve-env=HF_TOKEN"]
+    assert command[:12] == [
+        "sudo",
+        "-n",
+        "-E",
+        "-H",
+        "env",
+        "-u",
+        "DOCKER_HOST",
+        "-u",
+        "DOCKER_CONTEXT",
+        "-u",
+        "DOCKER_CONFIG",
+        "docker",
+    ]
     assert "docker" in command
     token_index = command.index("HF_TOKEN")
     assert command[token_index - 1] == "-e"
     assert not any(
         argument.startswith("HF_TOKEN=") or token_sentinel in argument for argument in command
     )
+    assert recorded_environments == [{"HF_TOKEN": token_sentinel, "PATH": os.environ["PATH"]}]
+
+
+def test_hf_token_docker_command_runs_sudo_with_only_hf_token_and_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    log_path = tmp_path / "sudo-env.log"
+    sudo_script = fake_bin / "sudo"
+    sudo_script.write_text(
+        """#!/usr/bin/env bash
+set -euo pipefail
+{
+  if [[ -n "${HF_TOKEN:-}" ]]; then
+    printf "hf_token=present\\n"
+  else
+    printf "hf_token=absent\\n"
+  fi
+  if [[ -n "${COMPOSE_PROJECT_NAME:-}" ]]; then
+    printf "compose_project_name=present\\n"
+  else
+    printf "compose_project_name=absent\\n"
+  fi
+  if [[ -n "${DOCKER_TLS_VERIFY:-}" ]]; then
+    printf "docker_tls_verify=present\\n"
+  else
+    printf "docker_tls_verify=absent\\n"
+  fi
+} >> __LOG_PATH__
+exit 0
+""".replace("__LOG_PATH__", shlex.quote(log_path.as_posix())),
+        encoding="utf-8",
+    )
+    sudo_script.chmod(sudo_script.stat().st_mode | stat.S_IXUSR)
+    monkeypatch.setenv("PATH", f"{fake_bin}:{os.environ['PATH']}")
+    monkeypatch.setenv("HF_TOKEN", "hf_synthetic_marker_value")
+    monkeypatch.setenv("COMPOSE_PROJECT_NAME", "caller-project")
+    monkeypatch.setenv("DOCKER_TLS_VERIFY", "1")
+
+    docker_checked(["run", "--rm", "image"], label="proof", preserve_env=True)
+
+    log_text = log_path.read_text(encoding="utf-8")
+    assert "hf_token=present" in log_text
+    assert "compose_project_name=absent" in log_text
+    assert "docker_tls_verify=absent" in log_text
 
 
 def test_parse_args_records_hf_token_presence_from_environment(

@@ -244,6 +244,8 @@ def test_operator_command_loads_repo_env_without_exposing_secret_values(
     )
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("HF_TOKEN", secret_value)
+    monkeypatch.setenv("COMPOSE_PROJECT_NAME", "caller-project")
+    monkeypatch.setenv("DOCKER_TLS_VERIFY", "1")
 
     exit_code = live_runner.main(
         [
@@ -265,15 +267,86 @@ def test_operator_command_loads_repo_env_without_exposing_secret_values(
     persisted_text = observation_path.read_text(encoding="utf-8")
     flattened_commands = "\n".join(" ".join(command) for command in fake_runner.commands)
     runtime_probe_argv = runtime_probe_command(fake_runner.commands)
+    runtime_probe_index = next(
+        index
+        for index, command in enumerate(fake_runner.commands)
+        if "scripts.sir_convert_a_lot.devops.audio_transcription_sidecar_runtime_probe" in command
+    )
     assert exit_code == 0
     assert mapping_at(observation, "huggingface_readiness")["token_env_vars_present"] is True
     assert "-e HF_TOKEN" in flattened_commands
-    assert "--preserve-env=HF_TOKEN" in runtime_probe_argv
+    assert runtime_probe_argv[:12] == (
+        "sudo",
+        "-n",
+        "-E",
+        "-H",
+        "env",
+        "-u",
+        "DOCKER_HOST",
+        "-u",
+        "DOCKER_CONTEXT",
+        "-u",
+        "DOCKER_CONFIG",
+        "docker",
+    )
+    assert fake_runner.environments[runtime_probe_index] == {
+        "HF_TOKEN": secret_value,
+        "PATH": os.environ["PATH"],
+    }
     assert secret_value not in flattened_commands
     assert secret_value not in persisted_text
     assert file_secret_value not in flattened_commands
     assert file_secret_value not in persisted_text
     assert hf_home.as_posix() not in persisted_text
+
+
+def test_runtime_probe_transport_decides_docker_token_transport_once() -> None:
+    command_module = importlib.import_module(
+        "scripts.sir_convert_a_lot.devops.audio_transcription_sidecar_live_observation_commands"
+    )
+    secret_value = "hf_private_token_value_for_probe"
+    token_environment = {
+        "HF_TOKEN": secret_value,
+        "PATH": "/usr/bin",
+        "COMPOSE_PROJECT_NAME": "caller-project",
+    }
+
+    transport = command_module.runtime_probe_transport(
+        runtime_mode="docker",
+        environment=token_environment,
+    )
+
+    assert transport.command_prefix == (
+        "sudo",
+        "-n",
+        "-E",
+        "-H",
+        "env",
+        "-u",
+        "DOCKER_HOST",
+        "-u",
+        "DOCKER_CONTEXT",
+        "-u",
+        "DOCKER_CONFIG",
+    )
+    assert transport.token_environment_args == ("-e", "HF_TOKEN")
+    assert transport.environment == {"HF_TOKEN": secret_value, "PATH": "/usr/bin"}
+
+    token_absent = command_module.runtime_probe_transport(
+        runtime_mode="docker",
+        environment={"PATH": "/usr/bin"},
+    )
+    assert token_absent.command_prefix == ("sudo", "-n")
+    assert token_absent.token_environment_args == ()
+    assert token_absent.environment is None
+
+    host = command_module.runtime_probe_transport(
+        runtime_mode="host",
+        environment=token_environment,
+    )
+    assert host.command_prefix == ()
+    assert host.token_environment_args == ()
+    assert host.environment is None
 
 
 def test_subprocess_runner_forwards_loaded_operator_environment() -> None:
@@ -289,6 +362,36 @@ def test_subprocess_runner_forwards_loaded_operator_environment() -> None:
 
     assert result.returncode == 0
     assert f"HF_TOKEN={secret_value}" in result.stdout
+
+
+def test_subprocess_runner_uses_supplied_restricted_environment() -> None:
+    command_module = importlib.import_module(
+        "scripts.sir_convert_a_lot.devops.audio_transcription_sidecar_live_observation_commands"
+    )
+    secret_value = "hf_private_token_value_for_child_process"
+    runner = command_module.SubprocessCommandRunner(
+        environment={
+            **os.environ,
+            "HF_TOKEN": secret_value,
+            "COMPOSE_PROJECT_NAME": "caller-project",
+            "DOCKER_TLS_VERIFY": "1",
+        }
+    )
+
+    result = runner.run(
+        ("/usr/bin/env",),
+        timeout_seconds=5.0,
+        environment={"HF_TOKEN": secret_value, "PATH": os.environ["PATH"]},
+    )
+
+    assert result.returncode == 0
+    child_environment = dict(
+        line.split("=", maxsplit=1) for line in result.stdout.splitlines() if "=" in line
+    )
+    assert child_environment == {
+        "HF_TOKEN": secret_value,
+        "PATH": os.environ["PATH"],
+    }
 
 
 def test_docker_mode_uses_buildkit_buildx_for_benchmark_sidecar(
