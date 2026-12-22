@@ -109,11 +109,9 @@ def test_prefetch_qwen3_tts_assets_downloads_tokenizer_and_enables_triton(
     stage_config_path.write_text("stage_args: []\n", encoding="utf-8")
     hf_cache_dir = tmp_path / "hf-cache"
     recorded_commands: list[list[str]] = []
-    recorded_preserve_env: list[tuple[str, ...]] = []
+    recorded_preserve_env: list[bool] = []
 
-    def _fake_docker_checked(
-        args: list[str], *, label: str, preserve_env: tuple[str, ...] = ()
-    ) -> str:
+    def _fake_docker_checked(args: list[str], *, label: str, preserve_env: bool = False) -> str:
         assert label == "docker run tts-sidecar tokenizer prefetch"
         recorded_commands.append(args)
         recorded_preserve_env.append(preserve_env)
@@ -142,10 +140,10 @@ def test_prefetch_qwen3_tts_assets_downloads_tokenizer_and_enables_triton(
     assert "VLLM_USE_TRITON_FLASH_ATTN=1" in command
     assert "Qwen/Qwen3-TTS-Tokenizer-12Hz" in command[-1]
     if hf_token_present:
-        assert recorded_preserve_env == [("HF_TOKEN",)]
+        assert recorded_preserve_env == [True]
         assert command[command.index("HF_TOKEN") - 1] == "-e"
     else:
-        assert recorded_preserve_env == [()]
+        assert recorded_preserve_env == [False]
         assert "HF_TOKEN" not in command
 
 
@@ -189,11 +187,9 @@ def test_start_sidecar_uses_persistent_hf_cache_contract(
     hf_cache_dir = tmp_path / "hf-cache"
     recorded_commands: list[list[str]] = []
 
-    def _fake_docker_checked(
-        args: list[str], *, label: str, preserve_env: tuple[str, ...] = ()
-    ) -> str:
+    def _fake_docker_checked(args: list[str], *, label: str, preserve_env: bool = False) -> str:
         assert label == "docker run tts-sidecar sidecar"
-        assert preserve_env == ()
+        assert preserve_env is False
         recorded_commands.append(args)
         return "container-id"
 
@@ -257,7 +253,20 @@ def test_model_launches_preserve_hf_token_name_across_sudo_without_value(
     launch(settings)
 
     command = recorded_commands[0]
-    assert command[:3] == ["sudo", "-n", "--preserve-env=HF_TOKEN"]
+    assert command[:12] == [
+        "sudo",
+        "-n",
+        "-E",
+        "-H",
+        "env",
+        "-u",
+        "DOCKER_HOST",
+        "-u",
+        "DOCKER_CONTEXT",
+        "-u",
+        "DOCKER_CONFIG",
+        "docker",
+    ]
     assert "docker" in command
     token_index = command.index("HF_TOKEN")
     assert command[token_index - 1] == "-e"

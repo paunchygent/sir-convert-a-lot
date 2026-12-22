@@ -189,9 +189,9 @@ run_compose_wrapped() {
   fi
   if [[ "${SIR_CONVERT_DOCKER_CMD[0]:-}" == "sudo" ]]; then
     # COMPOSE_CMD starts with `sudo -n`; re-wrap it so the variables agent-secrets
-    # injected survive sudo env_reset inside the agent-secrets child process.
+    # injected reach the command after sudo without naming them on the sudo line.
     agent-secrets run --set "${COMPOSE_SECRETS_SET}" -- \
-      bash -c "exec sudo -n --preserve-env=\"\$AGENT_SECRETS_VARIABLES\" \"\$@\"" \
+      bash -c "exec sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG \"\$@\"" \
       bash "${wrapped_cmd[@]:2}"
   else
     agent-secrets run --set "${COMPOSE_SECRETS_SET}" -- "${wrapped_cmd[@]}"

@@ -87,8 +87,9 @@ def test_wrapped_up_under_sudo_preserves_agent_secrets_variables(
     _wrapped_up_boundary(command)
     bash_index = command.index("bash", command.index("--"))
     child_command = command[bash_index + 2]
-    assert child_command.startswith("exec sudo -n --preserve-env=")
-    assert "AGENT_SECRETS_VARIABLES" in child_command
+    assert child_command.startswith(
+        "exec sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG "
+    )
     assignments = command[command.index("env") + 1 : command.index("docker")]
     assert f"SIR_CONVERT_A_LOT_SERVICE_REVISION={HEAD}" in assignments
     assert all(assignment.count("=") == 1 for assignment in assignments)

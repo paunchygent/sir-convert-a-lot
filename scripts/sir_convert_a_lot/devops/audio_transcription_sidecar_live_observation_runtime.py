@@ -400,7 +400,19 @@ def _runtime_probe_command(
         env_args.extend(["-e", "HF_TOKEN"])
     sudo_args = ["sudo", "-n"]
     if environment.get("HF_TOKEN", "").strip():
-        sudo_args.append("--preserve-env=HF_TOKEN")
+        sudo_args.extend(
+            [
+                "-E",
+                "-H",
+                "env",
+                "-u",
+                "DOCKER_HOST",
+                "-u",
+                "DOCKER_CONTEXT",
+                "-u",
+                "DOCKER_CONFIG",
+            ]
+        )
     command = [
         *sudo_args,
         "docker",

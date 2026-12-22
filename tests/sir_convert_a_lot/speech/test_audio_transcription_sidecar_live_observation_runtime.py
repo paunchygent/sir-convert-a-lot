@@ -268,7 +268,20 @@ def test_operator_command_loads_repo_env_without_exposing_secret_values(
     assert exit_code == 0
     assert mapping_at(observation, "huggingface_readiness")["token_env_vars_present"] is True
     assert "-e HF_TOKEN" in flattened_commands
-    assert "--preserve-env=HF_TOKEN" in runtime_probe_argv
+    assert runtime_probe_argv[:12] == (
+        "sudo",
+        "-n",
+        "-E",
+        "-H",
+        "env",
+        "-u",
+        "DOCKER_HOST",
+        "-u",
+        "DOCKER_CONTEXT",
+        "-u",
+        "DOCKER_CONFIG",
+        "docker",
+    )
     assert secret_value not in flattened_commands
     assert secret_value not in persisted_text
     assert file_secret_value not in flattened_commands

@@ -80,17 +80,29 @@ def docker_checked(
     args: list[str],
     *,
     label: str,
-    preserve_env: tuple[str, ...] = (),
+    preserve_env: bool = False,
 ) -> str:
     """Run one Docker command through `sudo -n docker`.
 
-    `preserve_env` carries the named environment variables across the sudo
-    boundary so Docker `-e NAME` lookups still resolve; values never appear
+    `preserve_env` passes the caller environment across the sudo boundary with
+    `-E` while removing Docker daemon selection variables; values never appear
     on the command line.
     """
     command = ["sudo", "-n"]
     if preserve_env:
-        command.append(f"--preserve-env={','.join(preserve_env)}")
+        command.extend(
+            [
+                "-E",
+                "-H",
+                "env",
+                "-u",
+                "DOCKER_HOST",
+                "-u",
+                "DOCKER_CONTEXT",
+                "-u",
+                "DOCKER_CONFIG",
+            ]
+        )
     command.extend(["docker", *args])
     return run_checked(command, label=label)
 
@@ -142,15 +154,15 @@ def _vllm_use_triton_flash_attn_env(settings: BenchmarkSettings) -> str:
     return f"VLLM_USE_TRITON_FLASH_ATTN={'1' if settings.use_triton_flash_attn else '0'}"
 
 
-def _hf_token_transport(settings: BenchmarkSettings) -> tuple[list[str], tuple[str, ...]]:
-    """Return the Docker `-e HF_TOKEN` arguments and sudo-preserved names.
+def _hf_token_transport(settings: BenchmarkSettings) -> tuple[list[str], bool]:
+    """Return the Docker `-e HF_TOKEN` arguments and whether to pass the environment.
 
     Both model-consuming launches (prefetch and serve) use this so the token
     crosses sudo and Docker by name only; its value never reaches argv.
     """
     if not settings.hf_token_present:
-        return [], ()
-    return ["-e", "HF_TOKEN"], ("HF_TOKEN",)
+        return [], False
+    return ["-e", "HF_TOKEN"], True
 
 
 def ensure_sidecar_preconditions(settings: BenchmarkSettings) -> None:

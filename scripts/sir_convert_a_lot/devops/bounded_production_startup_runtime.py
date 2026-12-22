@@ -125,7 +125,7 @@ def compose_secrets_command(environment: Mapping[str, str]) -> list[str]:
             "--",
             "bash",
             "-c",
-            'exec sudo -n --preserve-env="$AGENT_SECRETS_VARIABLES" "$@"',
+            'exec sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG "$@"',
             "bash",
             "env",
             *assignments,

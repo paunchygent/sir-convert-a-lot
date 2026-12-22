@@ -62,8 +62,9 @@ def test_remote_proof_wrapper_routes_compose_and_deps_through_shared_sudo_docker
     assert "sudo -n docker ps --format" in log_text
     assert "agent-secrets run --set sir-convert-a-lot-remote-proof -- bash -c" in log_text
     assert (
-        "sudo -n --preserve-env=SIR_CONVERT_A_LOT_V2_API_KEY docker compose --env-file" in log_text
-    )
+        "sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG "
+        "docker compose --env-file"
+    ) in log_text
     assert (
         f"--env-file {tmp_path / 'remote-proof.env'} "
         f"--env-file {tmp_path}/sir-convert-compose-env." in log_text

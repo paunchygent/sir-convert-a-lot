@@ -111,8 +111,10 @@ def test_compose_actions_wraps_only_secret_actions_through_agent_secrets() -> No
         'start recreate build build-clean}"' in script
     )
     assert 'agent-secrets run --set "${COMPOSE_SECRETS_SET}" --' in script
-    assert 'bash -c "exec sudo -n --preserve-env=' in script
-    assert "AGENT_SECRETS_VARIABLES" in script
+    assert (
+        'bash -c "exec sudo -n -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG '
+        in script
+    )
     assert 'wrapped_cmd+=(-f "${COMPOSE_SECRETS_FILE}")' in script
 
     assert "run_compose_for_action start up -d --build" in script

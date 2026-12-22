@@ -216,33 +216,35 @@ set -euo pipefail
 if [[ -n "${FAKE_DOCKER_LOG:-}" ]]; then
   printf "sudo %s\\n" "$*" >>"${FAKE_DOCKER_LOG}"
 fi
-preserve_env_list=""
 sudo_args=("$@")
+preserve_environment="0"
 while [[ "${#sudo_args[@]}" -gt 0 ]]; do
   case "${sudo_args[0]}" in
     -n)
       sudo_args=("${sudo_args[@]:1}")
       ;;
-    --preserve-env=*)
-      preserve_env_list="${sudo_args[0]#--preserve-env=}"
+    -E)
+      preserve_environment="1"
       sudo_args=("${sudo_args[@]:1}")
+      ;;
+    -H)
+      sudo_args=("${sudo_args[@]:1}")
+      ;;
+    --preserve-env=*)
+      echo "fake-sudo: --preserve-env is retired; use -E" >&2
+      exit 91
       ;;
     *)
       break
       ;;
   esac
 done
-unset SIR_CONVERT_A_LOT_SERVICE_REVISION
-unset SIR_CONVERT_A_LOT_EXPECTED_REVISION
-secret_probe_names=(
-  SIR_CONVERT_A_LOT_V2_API_KEY
-  HF_TOKEN
-)
-for secret_name in "${secret_probe_names[@]}"; do
-  if [[ ",${preserve_env_list}," != *",${secret_name},"* ]]; then
-    unset "${secret_name}"
-  fi
-done
+if [[ "${preserve_environment}" != "1" ]]; then
+  unset SIR_CONVERT_A_LOT_SERVICE_REVISION
+  unset SIR_CONVERT_A_LOT_EXPECTED_REVISION
+  unset SIR_CONVERT_A_LOT_V2_API_KEY
+  unset HF_TOKEN
+fi
 exec "${sudo_args[@]}"
 """,
         encoding="utf-8",
@@ -280,11 +282,9 @@ case "${set_name}" in
   sir-convert-a-lot-prod)
     export SIR_CONVERT_A_LOT_V2_API_KEY="test-store-prod-key"
     export HF_TOKEN="test-store-hf-token"
-    export AGENT_SECRETS_VARIABLES="HF_TOKEN,SIR_CONVERT_A_LOT_V2_API_KEY"
     ;;
   sir-convert-a-lot-remote-proof)
     export SIR_CONVERT_A_LOT_V2_API_KEY="test-store-remote-proof-key"
-    export AGENT_SECRETS_VARIABLES="SIR_CONVERT_A_LOT_V2_API_KEY"
     ;;
   *)
     echo "fake-agent-secrets: unknown set: ${set_name}" >&2
