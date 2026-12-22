@@ -7,10 +7,14 @@ owners:
   - kind: service
     id: sir-convert-a-lot
 created: '2026-12-22'
-status: ready
+status: done
 closeout_review:
   record: inline
-  status: not_started
+  status: approved
+  reviewer: ruthless-reviewer
+  decided_at: '2026-12-22T21:06:31+00:00'
+  approval_protocol: agent-overseer:approved-review-closeout
+  approval_evidence: 'Review b6a68168 (changes_requested, three medium) at a24fc4f; all three mediums admitted on repair commit 2c9c5c8 with focused proof: the changed test files pass one at a time, lint and typecheck pass, and git diff --check is clean. Retained review: session 01a29f6d-0b37-7441-be07-a99f44dac791 evidence/reviews/b6a68168-9df2-437c-99a5-0cba3dbbc1d8/review.md.'
 task_kind: repository
 acceptance_criteria:
   - Every sudo call that carried named secret variables has the form sudo [-n] -E -H env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_CONFIG <command>.
@@ -99,3 +103,26 @@ A production compose action and each sidecar run get their secrets through sudo,
 | D3  | One test fails when a script uses `--preserve-env=` again.                                                                                                                                                                       |
 | D4  | The secrets keep their values.                                                                                                                                                                                                   |
 | D5  | The two HF_TOKEN subprocess paths carry only `HF_TOKEN` and `PATH`; other needed variables stay explicit assignments.                                                                                                            |
+
+## Closeout
+
+Done 22 December 2026. Review: changes_requested at `a24fc4f` (ruthless-reviewer
+`b6a68168-9df2-437c-99a5-0cba3dbbc1d8`); all three medium findings admitted on repair commit
+`2c9c5c8` with focused proof.
+
+- Medium 1: `run_compose_wrapped` duplicated the snapshot key list and started `agent-secrets` with
+  caller variables on the direct Docker branch, violating D1 and D2. Repair: `COMPOSE_DYNAMIC_KEYS`
+  is the single key list for the snapshot and the explicit assignments, and both branches start one
+  clean `env -i HOME="$HOME" PATH="$PATH" agent-secrets` command, with only the elevation prefix
+  different.
+- Medium 2: the STT live observation made the Docker token decision in three places and grew the
+  runtime to 503 lines, so `-E` safety depended on a separate predicate. Repair:
+  `audio_transcription_sidecar_live_observation_commands.runtime_probe_transport` decides the
+  prefix, the `-e HF_TOKEN` flag and the restricted `HF_TOKEN`/`PATH` mapping together; the runtime
+  uses that result once and is 473 lines.
+- Medium 3: `compose_wrapper_fakes.py` added a second executable fake set that did not model `-E`
+  and only observed Docker after `env -u`, and the remote-proof fake supplied only one secret.
+  Repair: the second set is removed; the existing fakes log one presence-only `sudo_env_present`
+  observation at the secret-bearing sudo entry, the remote-proof fake supplies both dummy secrets
+  with the real set names, and lane fixtures moved to `compose_wrapper_fixtures.py`. The fakes
+  module is 428 lines.
