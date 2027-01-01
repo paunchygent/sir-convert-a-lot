@@ -26,7 +26,6 @@ from pathlib import Path
 
 from repository_governance.hemma_workload import (
     AdapterResult,
-    ClaimKind,
     ExpectedState,
     TerminalOutcome,
     WorkloadDeclaration,
@@ -264,7 +263,6 @@ def sir_workload_declarations(
             frozenset({STT_WORKLOAD_ID}),
             ProductionWorkloadAdapter(command_runner, root),
             frozenset({TerminalOutcome.SUCCEEDED}),
-            kind=ClaimKind.SERVICE,
         ),
         WorkloadDeclaration(
             STT_WORKLOAD_ID,
@@ -276,7 +274,6 @@ def sir_workload_declarations(
                 STT_WORKLOAD_ID, STT_CONTAINER, command_runner, project_root=root
             ),
             frozenset({TerminalOutcome.SUCCEEDED}),
-            kind=ClaimKind.SERVICE,
         ),
     )
 
