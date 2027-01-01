@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from repository_governance.hemma_workload import ClaimKind, TerminalOutcome
+from repository_governance.hemma_workload import TerminalOutcome
 
 from scripts.sir_convert_a_lot.devops import hemma_workload
 
@@ -10,7 +10,7 @@ class NoCommandRunner:
         raise AssertionError(f"publication must not run commands: {argv}")
 
 
-def test_sir_declarations_publish_service_kinds() -> None:
+def test_sir_declarations_publish_no_kinds() -> None:
     declarations = hemma_workload.sir_workload_declarations(
         runner=NoCommandRunner(), project_root=Path("/srv/sir")
     )
@@ -28,7 +28,7 @@ def test_sir_declarations_publish_service_kinds() -> None:
     assert production.conflicts == frozenset({hemma_workload.STT_WORKLOAD_ID})
     assert stt.conflicts == frozenset({hemma_workload.PRODUCTION_WORKLOAD_ID})
     for declaration in declarations:
-        assert declaration.kind is ClaimKind.SERVICE
+        assert declaration.kind is None
         assert declaration.resource_claims == frozenset({"gpu:amdgpu"})
         assert declaration.dependencies == ()
         assert declaration.accepted_terminal_outcomes == frozenset({TerminalOutcome.SUCCEEDED})
