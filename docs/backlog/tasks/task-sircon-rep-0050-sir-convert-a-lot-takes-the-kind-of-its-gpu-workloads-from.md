@@ -7,10 +7,14 @@ owners:
   - kind: service
     id: sir-convert-a-lot
 created: '2027-01-01'
-status: ready
+status: done
 closeout_review:
   record: inline
-  status: not_started
+  status: approved
+  reviewer: ruthless-reviewer adb9ae89-930c-4bb2-a8ca-21d26fe80657
+  decided_at: '2027-01-01T09:57:01+00:00'
+  approval_protocol: agent-overseer:approved-review-closeout
+  approval_evidence: TASK-SIRCON-REP-0050#closeout
 acceptance_criteria:
   - Sir Convert-a-Lot sets no rule for the GPU cards on Hemma itself. The kind of its GPU workloads comes from `resources/hemma-workload.toml` in the skill repository.
 task_kind: repository
@@ -56,3 +60,10 @@ The host registry reads the declarations of Sir Convert-a-Lot, takes the kind fr
 | ID  | Decided contract term                                                                                                                                               |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D1  | Sir Convert-a-Lot sets no rule for the GPU cards on Hemma itself. The kind of its GPU workloads comes from `resources/hemma-workload.toml` in the skill repository. |
+
+## Closeout
+
+- Review `adb9ae89-930c-4bb2-a8ca-21d26fe80657` approved `cbcdb22` with no findings. The declaration test passes.
+- The card rules of TASK-SKILL-REP-1014 run on Hemma since 1 January 2027, 13:39 UTC.
+- Not done: the check that `hemma-services claims` shows `sir-production` with the kind `service`. Olof keeps this
+  service switched off, so it has no claim.
